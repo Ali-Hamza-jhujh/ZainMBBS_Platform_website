@@ -99,7 +99,12 @@ if (process.env.NODE_ENV === 'production') {
 const compression = require('compression');
 app.use(compression());
 
+// Performance monitoring
+const { performanceMiddleware } = require('./utils/performanceMonitor');
+app.use(performanceMiddleware);
+
 // Routes
+app.use('/api', require('./routes/healthRoutes'));
 app.use('/api/auth', require('./routes/authRoutes'));
 app.use('/api/notes', require('./routes/noteRoutes'));
 app.use('/api/quizzes', require('./routes/quizRoutes'));
