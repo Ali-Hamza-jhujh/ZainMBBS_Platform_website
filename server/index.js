@@ -33,6 +33,7 @@ app.use('/api/auth', require('./routes/authRoutes'));
 app.use('/api/notes', require('./routes/noteRoutes'));
 app.use('/api/quizzes', require('./routes/quizRoutes'));
 app.use('/api/leaderboard', require('./routes/leaderboardRoutes'));
+app.use('/api/survey', require('./routes/surveyRoutes'));
 app.use('/api/admin', require('./routes/adminRoutes'));
 
 // Health check route
