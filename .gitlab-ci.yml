@@ -1,5 +1,12 @@
 # GitLab CI/CD Pipeline for MedPrep Pakistan
-# Minimal configuration for validation
+# 
+# NOTE: This file is currently disabled (renamed to .gitlab-ci.yml.disabled)
+# To enable CI/CD:
+# 1. Verify your GitLab account (required by GitLab)
+# 2. Rename this file back to .gitlab-ci.yml
+# 3. Push to trigger the pipeline
+#
+# For manual deployment without CI/CD, see DEPLOYMENT.md
 
 stages:
   - test
