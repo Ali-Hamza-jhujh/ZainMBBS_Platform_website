@@ -16,7 +16,8 @@ router.get('/subjects/:category', protect, getSubjects);
 router.get('/:id', protect, getNote);
 
 // Admin routes
-router.post('/', protect, authorize('admin'), upload.single('file'), uploadNote);
+const { handleMulterError } = require('../middleware/upload');
+router.post('/', protect, authorize('admin'), upload.single('file'), handleMulterError, uploadNote);
 router.delete('/:id', protect, authorize('admin'), deleteNote);
 
 module.exports = router;

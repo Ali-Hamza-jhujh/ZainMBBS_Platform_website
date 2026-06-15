@@ -7,7 +7,7 @@ const User = require('../models/User');
 // @access  Private
 exports.getQuizzes = async (req, res) => {
   try {
-    const { category, subject, mbbsYear, upcoming } = req.query;
+    const { category, subject, mbbsYear, upcoming, page = 1, limit = 20 } = req.query;
 
     let query = { isActive: true };
 
@@ -27,14 +27,24 @@ exports.getQuizzes = async (req, res) => {
       query.scheduledDate = { $gte: new Date() };
     }
 
+    // Pagination
+    const skip = (parseInt(page) - 1) * parseInt(limit);
+    const total = await Quiz.countDocuments(query);
+
     const quizzes = await Quiz.find(query)
       .select('-questions.correctAnswerIndex -questions.explanation')
       .populate('createdBy', 'name email')
-      .sort({ scheduledDate: 1 });
+      .sort({ scheduledDate: 1 })
+      .skip(skip)
+      .limit(parseInt(limit))
+      .lean();
 
     res.status(200).json({
       success: true,
       count: quizzes.length,
+      total,
+      page: parseInt(page),
+      pages: Math.ceil(total / parseInt(limit)),
       quizzes
     });
   } catch (error) {

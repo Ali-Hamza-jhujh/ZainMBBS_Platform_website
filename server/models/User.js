@@ -93,4 +93,11 @@ userSchema.virtual('initials').get(function() {
   return this.name.substring(0, 2).toUpperCase();
 });
 
+// Indexes for performance
+userSchema.index({ email: 1 });
+userSchema.index({ role: 1 });
+userSchema.index({ role: 1, mbbsYear: 1 });
+userSchema.index({ createdAt: -1 });
+userSchema.index({ isVerified: 1 });
+
 module.exports = mongoose.model('User', userSchema);

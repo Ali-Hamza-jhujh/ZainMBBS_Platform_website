@@ -6,7 +6,7 @@ const cloudinary = require('../config/cloudinary');
 // @access  Private
 exports.getNotes = async (req, res) => {
   try {
-    const { category, subject, mbbsYear, search } = req.query;
+    const { category, subject, mbbsYear, search, page = 1, limit = 50 } = req.query;
 
     // Build query
     let query = {};
@@ -24,16 +24,31 @@ exports.getNotes = async (req, res) => {
     }
 
     if (search) {
-      query.$text = { $search: search };
+      // Use regex for flexible search if text index not available
+      query.$or = [
+        { title: { $regex: search, $options: 'i' } },
+        { subject: { $regex: search, $options: 'i' } },
+        { description: { $regex: search, $options: 'i' } }
+      ];
     }
+
+    // Pagination
+    const skip = (parseInt(page) - 1) * parseInt(limit);
+    const total = await Note.countDocuments(query);
 
     const notes = await Note.find(query)
       .populate('uploadedBy', 'name email')
-      .sort({ createdAt: -1 });
+      .sort({ createdAt: -1 })
+      .skip(skip)
+      .limit(parseInt(limit))
+      .lean();
 
     res.status(200).json({
       success: true,
       count: notes.length,
+      total,
+      page: parseInt(page),
+      pages: Math.ceil(total / parseInt(limit)),
       notes
     });
   } catch (error) {

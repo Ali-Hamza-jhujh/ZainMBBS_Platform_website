@@ -138,6 +138,14 @@ exports.register = async (req, res) => {
     // Generate token
     const token = generateToken(user._id);
 
+    // Log successful registration
+    const logger = require('../utils/logger');
+    logger.info('User registered', {
+      userId: user._id,
+      email: user.email,
+      role: user.role
+    });
+
     res.status(201).json({
       success: true,
       message: 'Registration successful! Please check your email to verify your account.',
@@ -152,11 +160,16 @@ exports.register = async (req, res) => {
       }
     });
   } catch (error) {
-    console.error('Registration error:', error);
+    const logger = require('../utils/logger');
+    logger.error('Registration error', {
+      error: error.message,
+      stack: error.stack
+    });
+    
     res.status(500).json({
       success: false,
       message: 'Server error during registration',
-      error: error.message
+      error: process.env.NODE_ENV === 'development' ? error.message : 'Registration failed'
     });
   }
 };

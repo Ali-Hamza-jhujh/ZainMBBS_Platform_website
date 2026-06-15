@@ -79,6 +79,8 @@ quizResultSchema.index({ userId: 1, quizId: 1 }, { unique: true });
 // Index for leaderboard queries
 quizResultSchema.index({ quizId: 1, score: -1 });
 quizResultSchema.index({ userId: 1, submittedAt: -1 });
+quizResultSchema.index({ score: -1, submittedAt: 1 });
+quizResultSchema.index({ isPassed: 1 });
 
 // Calculate rank after saving
 quizResultSchema.post('save', async function() {
