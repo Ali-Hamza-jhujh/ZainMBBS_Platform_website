@@ -30,6 +30,9 @@ app.use('/api/', limiter);
 
 // Routes
 app.use('/api/auth', require('./routes/authRoutes'));
+app.use('/api/notes', require('./routes/noteRoutes'));
+app.use('/api/quizzes', require('./routes/quizRoutes'));
+app.use('/api/admin', require('./routes/adminRoutes'));
 
 // Health check route
 app.get('/health', (req, res) => {
@@ -57,6 +60,10 @@ app.use((err, req, res, next) => {
     error: process.env.NODE_ENV === 'development' ? err : {}
   });
 });
+
+// Import and schedule cron jobs
+const { scheduleQuizReminders } = require('./jobs/quizReminderCron');
+scheduleQuizReminders();
 
 // Start server
 const PORT = process.env.PORT || 5000;
