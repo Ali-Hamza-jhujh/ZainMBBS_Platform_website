@@ -2,6 +2,12 @@ const express = require('express');
 const router = express.Router();
 const { protect, authorize } = require('../middleware/auth');
 const { sendTestEmail } = require('../utils/testEmailService');
+const {
+  getUserCount,
+  getAllStudents,
+  deleteStudent,
+  getAllResults
+} = require('../controllers/adminController');
 
 // @desc    Test email service
 // @route   POST /api/admin/test-email
@@ -93,5 +99,13 @@ router.post('/trigger-quiz-reminders', protect, authorize('admin'), async (req, 
     });
   }
 });
+
+// User management routes
+router.get('/users/count', protect, authorize('admin'), getUserCount);
+router.get('/students', protect, authorize('admin'), getAllStudents);
+router.delete('/students/:id', protect, authorize('admin'), deleteStudent);
+
+// Results route
+router.get('/results', protect, authorize('admin'), getAllResults);
 
 module.exports = router;
