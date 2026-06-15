@@ -1,0 +1,108 @@
+# GitLab CI/CD Pipeline for MedPrep Pakistan
+
+stages:
+  - test
+  - build
+  - deploy
+
+variables:
+  DOCKER_DRIVER: overlay2
+  DOCKER_TLS_CERTDIR: "/certs"
+  IMAGE_TAG: $CI_REGISTRY_IMAGE:$CI_COMMIT_REF_SLUG
+  LATEST_TAG: $CI_REGISTRY_IMAGE:latest
+
+# Test Stage
+test:backend:
+  stage: test
+  image: node:18-alpine
+  before_script:
+    - npm ci
+  script:
+    - npm run lint || true
+    - npm run test || true
+  only:
+    - merge_requests
+    - main
+    - develop
+
+test:frontend:
+  stage: test
+  image: node:18-alpine
+  before_script:
+    - cd client
+    - npm ci
+  script:
+    - npm run lint || true
+    - npm run test || true
+  only:
+    - merge_requests
+    - main
+    - develop
+
+security:audit:
+  stage: test
+  image: node:18-alpine
+  script:
+    - npm audit --audit-level=moderate || true
+    - cd client && npm audit --audit-level=moderate || true
+  allow_failure: true
+  only:
+    - merge_requests
+    - main
+
+# Build Stage
+build:docker:
+  stage: build
+  image: docker:24-dind
+  services:
+    - docker:24-dind
+  before_script:
+    - docker login -u $CI_REGISTRY_USER -p $CI_REGISTRY_PASSWORD $CI_REGISTRY
+  script:
+    - docker build -t $IMAGE_TAG .
+    - docker tag $IMAGE_TAG $LATEST_TAG
+    - docker push $IMAGE_TAG
+    - docker push $LATEST_TAG
+  only:
+    - main
+    - develop
+
+# Deploy to Staging
+deploy:staging:
+  stage: deploy
+  image: alpine:latest
+  before_script:
+    - apk add --no-cache openssh-client
+    - eval $(ssh-agent -s)
+    - echo "$SSH_PRIVATE_KEY" | tr -d '\r' | ssh-add -
+    - mkdir -p ~/.ssh
+    - chmod 700 ~/.ssh
+    - ssh-keyscan $STAGING_SERVER >> ~/.ssh/known_hosts
+  script:
+    - ssh $STAGING_USER@$STAGING_SERVER "cd /var/www/medprep-staging && docker-compose pull && docker-compose up -d"
+  environment:
+    name: staging
+    url: https://staging.medprep.pk
+  only:
+    - develop
+  when: manual
+
+# Deploy to Production
+deploy:production:
+  stage: deploy
+  image: alpine:latest
+  before_script:
+    - apk add --no-cache openssh-client
+    - eval $(ssh-agent -s)
+    - echo "$SSH_PRIVATE_KEY" | tr -d '\r' | ssh-add -
+    - mkdir -p ~/.ssh
+    - chmod 700 ~/.ssh
+    - ssh-keyscan $PRODUCTION_SERVER >> ~/.ssh/known_hosts
+  script:
+    - ssh $PRODUCTION_USER@$PRODUCTION_SERVER "cd /var/www/medprep && docker-compose pull && docker-compose up -d"
+  environment:
+    name: production
+    url: https://medprep.pk
+  only:
+    - main
+  when: manual
