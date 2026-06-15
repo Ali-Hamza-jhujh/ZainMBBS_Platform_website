@@ -25,6 +25,28 @@ exports.register = async (req, res) => {
       });
     }
 
+    // Sanitize inputs
+    const sanitizedName = name.trim();
+    const sanitizedEmail = email.trim().toLowerCase();
+
+    // Validate email format
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!emailRegex.test(sanitizedEmail)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please provide a valid email address'
+      });
+    }
+
+    // Validate name (no special characters except spaces, hyphens, apostrophes)
+    const nameRegex = /^[a-zA-Z\s'-]+$/;
+    if (!nameRegex.test(sanitizedName)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Name can only contain letters, spaces, hyphens, and apostrophes'
+      });
+    }
+
     // Check if passwords match
     if (password !== confirmPassword) {
       return res.status(400).json({

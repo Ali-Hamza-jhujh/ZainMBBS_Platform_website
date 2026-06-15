@@ -1,5 +1,6 @@
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
+const { AppError } = require('./errorHandler');
 
 // Protect routes - verify JWT token
 exports.protect = async (req, res, next) => {
@@ -23,8 +24,10 @@ exports.protect = async (req, res, next) => {
       // Verify token
       const decoded = jwt.verify(token, process.env.JWT_SECRET);
 
-      // Get user from token
-      req.user = await User.findById(decoded.id).select('-password');
+      // Get user from token with cache
+      req.user = await User.findById(decoded.id)
+        .select('-password -verificationToken -resetPasswordToken -resetPasswordExpire')
+        .lean();
 
       if (!req.user) {
         return res.status(401).json({
@@ -33,14 +36,24 @@ exports.protect = async (req, res, next) => {
         });
       }
 
+      // Add user ID to request for easy access
+      req.user.id = req.user._id.toString();
+
       next();
     } catch (error) {
+      if (error.name === 'TokenExpiredError') {
+        return res.status(401).json({
+          success: false,
+          message: 'Token expired. Please login again.'
+        });
+      }
       return res.status(401).json({
         success: false,
-        message: 'Invalid or expired token. Please login again.'
+        message: 'Invalid token. Please login again.'
       });
     }
   } catch (error) {
+    console.error('Auth middleware error:', error);
     return res.status(500).json({
       success: false,
       message: 'Server error during authentication'
