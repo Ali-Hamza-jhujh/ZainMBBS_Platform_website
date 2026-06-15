@@ -1,0 +1,22 @@
+const express = require('express');
+const router = express.Router();
+const {
+  getNotes,
+  getNote,
+  getSubjects,
+  uploadNote,
+  deleteNote
+} = require('../controllers/noteController');
+const { protect, authorize } = require('../middleware/auth');
+const upload = require('../middleware/upload');
+
+// Public routes (protected by authentication)
+router.get('/', protect, getNotes);
+router.get('/subjects/:category', protect, getSubjects);
+router.get('/:id', protect, getNote);
+
+// Admin routes
+router.post('/', protect, authorize('admin'), upload.single('file'), uploadNote);
+router.delete('/:id', protect, authorize('admin'), deleteNote);
+
+module.exports = router;
