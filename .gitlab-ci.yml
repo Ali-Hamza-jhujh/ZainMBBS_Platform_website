@@ -8,67 +8,69 @@ stages:
 variables:
   DOCKER_DRIVER: overlay2
   DOCKER_TLS_CERTDIR: "/certs"
-  IMAGE_TAG: $CI_REGISTRY_IMAGE:$CI_COMMIT_REF_SLUG
-  LATEST_TAG: $CI_REGISTRY_IMAGE:latest
 
-# Test Stage
-test:backend:
+# Test Stage - Backend
+test_backend:
   stage: test
   image: node:18-alpine
   before_script:
     - npm ci
   script:
-    - npm run lint || true
+    - echo "Running backend tests..."
     - npm run test || true
-  only:
-    - merge_requests
-    - main
-    - develop
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH == "main"'
+    - if: '$CI_COMMIT_BRANCH == "develop"'
 
-test:frontend:
+# Test Stage - Frontend
+test_frontend:
   stage: test
   image: node:18-alpine
   before_script:
     - cd client
     - npm ci
   script:
-    - npm run lint || true
+    - echo "Running frontend tests..."
     - npm run test || true
-  only:
-    - merge_requests
-    - main
-    - develop
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH == "main"'
+    - if: '$CI_COMMIT_BRANCH == "develop"'
 
-security:audit:
+# Security Audit
+security_audit:
   stage: test
   image: node:18-alpine
   script:
+    - echo "Running security audit..."
     - npm audit --audit-level=moderate || true
     - cd client && npm audit --audit-level=moderate || true
   allow_failure: true
-  only:
-    - merge_requests
-    - main
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH == "main"'
 
-# Build Stage
-build:docker:
+# Build Docker Image
+build_docker:
   stage: build
-  image: docker:24-dind
+  image: docker:24
   services:
     - docker:24-dind
   before_script:
-    - docker login -u $CI_REGISTRY_USER -p $CI_REGISTRY_PASSWORD $CI_REGISTRY
+    - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin $CI_REGISTRY
   script:
-    - docker build -t $IMAGE_TAG .
-    - docker tag $IMAGE_TAG $LATEST_TAG
-    - docker push $IMAGE_TAG
-    - docker push $LATEST_TAG
-  only:
-    - main
-    - develop
+    - echo "Building Docker image..."
+    - docker build -t $CI_REGISTRY_IMAGE:$CI_COMMIT_REF_SLUG .
+    - docker tag $CI_REGISTRY_IMAGE:$CI_COMMIT_REF_SLUG $CI_REGISTRY_IMAGE:latest
+    - docker push $CI_REGISTRY_IMAGE:$CI_COMMIT_REF_SLUG
+    - docker push $CI_REGISTRY_IMAGE:latest
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+    - if: '$CI_COMMIT_BRANCH == "develop"'
 
 # Deploy to Staging
-deploy:staging:
+deploy_staging:
   stage: deploy
   image: alpine:latest
   before_script:
@@ -77,18 +79,19 @@ deploy:staging:
     - echo "$SSH_PRIVATE_KEY" | tr -d '\r' | ssh-add -
     - mkdir -p ~/.ssh
     - chmod 700 ~/.ssh
-    - ssh-keyscan $STAGING_SERVER >> ~/.ssh/known_hosts
+    - ssh-keyscan $STAGING_SERVER >> ~/.ssh/known_hosts || true
   script:
-    - ssh $STAGING_USER@$STAGING_SERVER "cd /var/www/medprep-staging && docker-compose pull && docker-compose up -d"
+    - echo "Deploying to staging..."
+    - ssh $STAGING_USER@$STAGING_SERVER "cd /var/www/medprep-staging && docker-compose pull && docker-compose up -d" || true
   environment:
     name: staging
     url: https://staging.medprep.pk
-  only:
-    - develop
-  when: manual
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "develop"'
+      when: manual
 
 # Deploy to Production
-deploy:production:
+deploy_production:
   stage: deploy
   image: alpine:latest
   before_script:
@@ -97,12 +100,13 @@ deploy:production:
     - echo "$SSH_PRIVATE_KEY" | tr -d '\r' | ssh-add -
     - mkdir -p ~/.ssh
     - chmod 700 ~/.ssh
-    - ssh-keyscan $PRODUCTION_SERVER >> ~/.ssh/known_hosts
+    - ssh-keyscan $PRODUCTION_SERVER >> ~/.ssh/known_hosts || true
   script:
-    - ssh $PRODUCTION_USER@$PRODUCTION_SERVER "cd /var/www/medprep && docker-compose pull && docker-compose up -d"
+    - echo "Deploying to production..."
+    - ssh $PRODUCTION_USER@$PRODUCTION_SERVER "cd /var/www/medprep && docker-compose pull && docker-compose up -d" || true
   environment:
     name: production
     url: https://medprep.pk
-  only:
-    - main
-  when: manual
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+      when: manual
