@@ -3,7 +3,6 @@ const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
 const rateLimit = require('express-rate-limit');
-const mongoSanitize = require('express-mongo-sanitize');
 const xss = require('xss-clean');
 const hpp = require('hpp');
 const connectDatabase = require('./config/database');
@@ -37,7 +36,7 @@ app.use(helmet({
 // CORS configuration
 const allowedOrigins = process.env.CLIENT_URL 
   ? process.env.CLIENT_URL.split(',') 
-  : ['http://localhost:3000'];
+  : ['http://localhost:3000', 'http://localhost:3001'];
 
 app.use(cors({
   origin: function(origin, callback) {
@@ -55,22 +54,27 @@ app.use(cors({
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
-// Data sanitization against NoSQL injection
-app.use(mongoSanitize());
-
 // Data sanitization against XSS
 app.use(xss());
 
 // Prevent HTTP Parameter Pollution
 app.use(hpp());
 
-// Rate limiting - General API
+// Rate limiting - General API (skip high-frequency read endpoints)
 const apiLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 100,
+  windowMs: 15 * 60 * 1000,
+  max: process.env.NODE_ENV === 'production' ? 400 : 2000,
   message: { success: false, message: 'Too many requests from this IP, please try again later.' },
   standardHeaders: true,
   legacyHeaders: false,
+  skip: (req) => {
+    const path = req.originalUrl || req.url || '';
+    return (
+      path.includes('/notifications') ||
+      path.includes('/health') ||
+      path.includes('/auth/me')
+    );
+  }
 });
 app.use('/api/', apiLimiter);
 
@@ -83,6 +87,7 @@ const authLimiter = rateLimit({
 });
 app.use('/api/auth/login', authLimiter);
 app.use('/api/auth/register', authLimiter);
+app.use('/api/auth/forgot-password', authLimiter);
 
 // Logging middleware (production)
 if (process.env.NODE_ENV === 'production') {
@@ -106,10 +111,12 @@ app.use(performanceMiddleware);
 // Routes
 app.use('/api', require('./routes/healthRoutes'));
 app.use('/api/auth', require('./routes/authRoutes'));
+app.use('/api/subjects', require('./routes/subjectRoutes'));
 app.use('/api/notes', require('./routes/noteRoutes'));
 app.use('/api/quizzes', require('./routes/quizRoutes'));
 app.use('/api/leaderboard', require('./routes/leaderboardRoutes'));
 app.use('/api/survey', require('./routes/surveyRoutes'));
+app.use('/api/notifications', require('./routes/notificationRoutes'));
 app.use('/api/admin', require('./routes/adminRoutes'));
 
 // Serve static files in production
@@ -154,7 +161,23 @@ app.use((err, req, res, next) => {
     });
   }
   
-  // Mongoose duplicate key error
+  // Prisma validation / duplicate errors
+  if (err.code === 'P2002') {
+    const field = err.meta?.target?.[0] || 'field';
+    return res.status(400).json({
+      success: false,
+      message: `${field} already exists`
+    });
+  }
+
+  if (err.code === 'P2025') {
+    return res.status(404).json({
+      success: false,
+      message: 'Record not found'
+    });
+  }
+
+  // Legacy duplicate key shape used in controllers
   if (err.code === 11000) {
     const field = Object.keys(err.keyPattern)[0];
     return res.status(400).json({
@@ -196,7 +219,11 @@ app.use((err, req, res, next) => {
 
 // Import and schedule cron jobs
 const { scheduleQuizReminders } = require('./jobs/quizReminderCron');
+const { scheduleQuizResults } = require('./jobs/quizResultsCron');
+const { scheduleSurveyReminders } = require('./jobs/surveyReminderCron');
 scheduleQuizReminders();
+scheduleQuizResults();
+scheduleSurveyReminders();
 
 // Start server
 const PORT = process.env.PORT || 5000;

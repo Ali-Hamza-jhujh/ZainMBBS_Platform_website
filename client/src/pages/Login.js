@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { FiMail, FiLock, FiEye, FiEyeOff } from 'react-icons/fi';
 import { motion } from 'framer-motion';
+import Seo from '../components/Seo';
 
 const Login = () => {
   const navigate = useNavigate();
@@ -54,6 +55,11 @@ const Login = () => {
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-blue-50 via-white to-purple-50 flex items-center justify-center p-4">
+      <Seo
+        title="Login"
+        description="Sign in to MedPrep Pakistan — access MDCAT and MBBS study notes, quizzes, and leaderboards."
+        path="/login"
+      />
       <motion.div
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
@@ -154,6 +160,11 @@ const Login = () => {
                   {showPassword ? <FiEyeOff /> : <FiEye />}
                 </button>
               </div>
+              <div className="text-right mt-2">
+                <Link to="/forgot-password" className="text-sm text-primary hover:underline font-medium">
+                  Forgot password?
+                </Link>
+              </div>
             </div>
 
             {/* Submit Button */}
@@ -199,7 +210,7 @@ const Login = () => {
 
         {/* Footer */}
         <p className="text-center text-gray-500 text-sm mt-6">
-          © 2024 MedPrep Pakistan. All rights reserved.
+          © 2024 Zain jhujh MedPrep Pakistan. All rights reserved.
         </p>
       </motion.div>
     </div>

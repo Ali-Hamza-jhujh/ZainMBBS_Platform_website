@@ -1,9 +1,8 @@
 const express = require('express');
 const router = express.Router();
-const mongoose = require('mongoose');
+const prisma = require('../lib/prisma');
 const { monitor } = require('../utils/performanceMonitor');
 
-// Basic health check
 router.get('/health', (req, res) => {
   res.status(200).json({
     success: true,
@@ -14,7 +13,6 @@ router.get('/health', (req, res) => {
   });
 });
 
-// Detailed health check
 router.get('/health/detailed', async (req, res) => {
   const health = {
     status: 'healthy',
@@ -24,12 +22,11 @@ router.get('/health/detailed', async (req, res) => {
     services: {}
   };
 
-  // Check database connection
   try {
-    const dbState = mongoose.connection.readyState;
+    await prisma.$queryRaw`SELECT 1`;
     health.services.database = {
-      status: dbState === 1 ? 'connected' : 'disconnected',
-      state: ['disconnected', 'connected', 'connecting', 'disconnecting'][dbState]
+      status: 'connected',
+      provider: 'postgresql'
     };
   } catch (error) {
     health.services.database = {
@@ -39,7 +36,6 @@ router.get('/health/detailed', async (req, res) => {
     health.status = 'unhealthy';
   }
 
-  // Check memory usage
   const memUsage = process.memoryUsage();
   health.memory = {
     rss: `${(memUsage.rss / 1024 / 1024).toFixed(2)} MB`,
@@ -47,23 +43,14 @@ router.get('/health/detailed', async (req, res) => {
     heapTotal: `${(memUsage.heapTotal / 1024 / 1024).toFixed(2)} MB`
   };
 
-  // Performance metrics
   health.performance = monitor.getMetrics();
 
   res.status(health.status === 'healthy' ? 200 : 503).json(health);
 });
 
-// Readiness probe (for Kubernetes/Docker)
 router.get('/ready', async (req, res) => {
   try {
-    // Check if database is ready
-    if (mongoose.connection.readyState !== 1) {
-      return res.status(503).json({
-        success: false,
-        message: 'Database not ready'
-      });
-    }
-
+    await prisma.$queryRaw`SELECT 1`;
     res.status(200).json({
       success: true,
       message: 'Service is ready'
@@ -71,13 +58,12 @@ router.get('/ready', async (req, res) => {
   } catch (error) {
     res.status(503).json({
       success: false,
-      message: 'Service not ready',
+      message: 'Database not ready',
       error: error.message
     });
   }
 });
 
-// Liveness probe (for Kubernetes/Docker)
 router.get('/live', (req, res) => {
   res.status(200).json({
     success: true,

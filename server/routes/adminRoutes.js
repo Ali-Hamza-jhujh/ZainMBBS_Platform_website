@@ -6,7 +6,10 @@ const {
   getUserCount,
   getAllStudents,
   deleteStudent,
-  getAllResults
+  getAllResults,
+  getDashboardStats,
+  updateResult,
+  deleteResult
 } = require('../controllers/adminController');
 
 // @desc    Test email service
@@ -101,11 +104,14 @@ router.post('/trigger-quiz-reminders', protect, authorize('admin'), async (req, 
 });
 
 // User management routes
+router.get('/dashboard-stats', protect, authorize('admin'), getDashboardStats);
 router.get('/users/count', protect, authorize('admin'), getUserCount);
 router.get('/students', protect, authorize('admin'), getAllStudents);
 router.delete('/students/:id', protect, authorize('admin'), deleteStudent);
 
-// Results route
+// Results routes
 router.get('/results', protect, authorize('admin'), getAllResults);
+router.put('/results/:id', protect, authorize('admin'), updateResult);
+router.delete('/results/:id', protect, authorize('admin'), deleteResult);
 
 module.exports = router;

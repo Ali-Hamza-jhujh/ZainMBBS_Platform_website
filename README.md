@@ -19,9 +19,9 @@ A comprehensive web application designed to help Pakistani medical students prep
 
 - **Frontend**: React 18, TailwindCSS, React Router v6
 - **Backend**: Node.js, Express.js
-- **Database**: MongoDB with Mongoose ODM
+- **Database**: PostgreSQL with Prisma ORM
 - **Authentication**: JWT (JSON Web Tokens)
-- **File Storage**: Cloudinary
+- **File Storage**: Google Drive (dual service accounts — separate folders for MBBS and MDCAT)
 - **Email**: Nodemailer with Gmail SMTP
 - **Scheduling**: Node-cron for automated tasks
 
@@ -41,10 +41,16 @@ A comprehensive web application designed to help Pakistani medical students prep
 3. **Configure environment variables**
    ```bash
    cp .env.example .env
-   # Edit .env with your configuration
+   # Edit .env with PostgreSQL DATABASE_URL and Google Drive service account credentials
    ```
 
-4. **Start development servers**
+4. **Set up the database**
+   ```bash
+   npm run db:generate
+   npm run db:push
+   ```
+
+5. **Start development servers**
    ```bash
    npm run dev
    ```
@@ -65,7 +71,9 @@ medprep-pakistan/
 │       ├── utils/          # Utility functions
 │       └── App.js
 ├── server/                 # Express backend
-│   ├── models/            # MongoDB models
+│   ├── models/            # Prisma-backed data access layer
+│   ├── lib/               # Prisma client, Google Drive storage helpers
+│   ├── prisma/            # Database schema (project root)
 │   ├── routes/            # API routes
 │   ├── middleware/        # Custom middleware
 │   ├── controllers/       # Route controllers
@@ -96,6 +104,30 @@ medprep-pakistan/
 - PDF download prevention (disabled right-click, Ctrl+S, Ctrl+P)
 - Rate limiting on API endpoints
 - Input validation and sanitization
+
+### Google Drive Storage Setup
+
+MedPrep uses **two separate Google service accounts** so MBBS and MDCAT materials stay isolated:
+
+| Variable | Purpose |
+|----------|---------|
+| `MBBS_GOOGLE_SERVICE_ACCOUNT_EMAIL` | MBBS service account email |
+| `MBBS_GOOGLE_PRIVATE_KEY` | MBBS service account private key (PEM) |
+| `MBBS_GOOGLE_DRIVE_FOLDER_ID` | Root folder ID for MBBS uploads |
+| `MDCAT_GOOGLE_SERVICE_ACCOUNT_EMAIL` | MDCAT service account email |
+| `MDCAT_GOOGLE_PRIVATE_KEY` | MDCAT service account private key (PEM) |
+| `MDCAT_GOOGLE_DRIVE_FOLDER_ID` | Root folder ID for MDCAT uploads |
+
+**Setup steps (repeat for each account):**
+
+1. Create a Google Cloud project and enable the **Google Drive API**.
+2. Create a **Service Account** and download the JSON key.
+3. Create a folder in Google Drive and **share it with the service account email** (Editor access).
+4. Copy the folder ID from the Drive URL (`https://drive.google.com/drive/folders/FOLDER_ID`).
+5. Set `*_GOOGLE_SERVICE_ACCOUNT_EMAIL` and `*_GOOGLE_PRIVATE_KEY` in `.env`.
+   - For multiline keys in `.env`, replace newlines with `\n`.
+
+Uploads are stored in the shared folder, made publicly readable via Drive permissions, and streamed back through the API for the in-app viewer.
 
 ### License
 

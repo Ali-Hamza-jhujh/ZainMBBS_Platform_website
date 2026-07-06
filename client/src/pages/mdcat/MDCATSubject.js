@@ -3,10 +3,11 @@ import { useParams, useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { FiArrowLeft, FiSearch, FiEye, FiX } from 'react-icons/fi';
 import { motion, AnimatePresence } from 'framer-motion';
-import PDFViewer from '../../components/PDFViewer';
+import MaterialViewer from '../../components/MaterialViewer';
 
 const MDCATSubject = () => {
-  const { subjectName } = useParams();
+  const { subjectName: rawSubjectName } = useParams();
+  const subjectName = decodeURIComponent(rawSubjectName || '');
   const navigate = useNavigate();
   const [notes, setNotes] = useState([]);
   const [filteredNotes, setFilteredNotes] = useState([]);
@@ -37,8 +38,8 @@ const MDCATSubject = () => {
           subject: subjectName
         }
       });
-      setNotes(data.notes);
-      setFilteredNotes(data.notes);
+     setNotes(data.notes || []);
+    setFilteredNotes(data.notes || []);
       setLoading(false);
     } catch (error) {
       console.error('Error fetching notes:', error);
@@ -119,8 +120,8 @@ const MDCATSubject = () => {
                   <div className="w-12 h-12 bg-primary/10 rounded-lg flex items-center justify-center">
                     <span className="text-2xl">📄</span>
                   </div>
-                  <span className="px-3 py-1 bg-primary/10 text-primary text-xs font-semibold rounded-full">
-                    PDF
+                  <span className="px-3 py-1 bg-primary/10 text-primary text-xs font-semibold rounded-full uppercase">
+                    {note.fileType || 'pdf'}
                   </span>
                 </div>
                 <h3 className="text-lg font-bold text-gray-800 mb-2 line-clamp-2 group-hover:text-primary transition-colors">
@@ -145,7 +146,7 @@ const MDCATSubject = () => {
       {/* PDF Viewer Modal */}
       <AnimatePresence>
         {selectedNote && (
-          <PDFViewer note={selectedNote} onClose={closeViewer} />
+          <MaterialViewer note={selectedNote} onClose={closeViewer} />
         )}
       </AnimatePresence>
     </div>

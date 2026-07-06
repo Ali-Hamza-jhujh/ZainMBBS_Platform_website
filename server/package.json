@@ -1,0 +1,17 @@
+{
+  "name": "mdcat",
+  "version": "1.0.0",
+  "prisma": {
+  "seed": "node prisma/seed.js"
+},
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js"
+  },
+  "author": "",
+  "license": "ISC",
+  "description": "",
+  "dependencies": {
+    "googleapis": "^173.0.0"
+  }
+}

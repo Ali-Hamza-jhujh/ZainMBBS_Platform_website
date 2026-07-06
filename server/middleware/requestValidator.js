@@ -31,15 +31,15 @@ const validatePagination = (req, res, next) => {
 const validateObjectId = (paramName) => {
   return (req, res, next) => {
     const id = req.params[paramName];
-    const mongoose = require('mongoose');
-    
-    if (!mongoose.Types.ObjectId.isValid(id)) {
+    const { isValidId } = require('../lib/serialize');
+
+    if (!isValidId(id)) {
       return res.status(400).json({
         success: false,
         message: `Invalid ${paramName}`
       });
     }
-    
+
     next();
   };
 };

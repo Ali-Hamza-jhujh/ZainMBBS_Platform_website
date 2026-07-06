@@ -3,7 +3,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { FiArrowLeft, FiSearch, FiEye } from 'react-icons/fi';
 import { motion, AnimatePresence } from 'framer-motion';
-import PDFViewer from '../../components/PDFViewer';
+import MaterialViewer from '../../components/MaterialViewer';
 import MBBSSidebar from '../../components/MBBSSidebar';
 import { useAuth } from '../../context/AuthContext';
 
@@ -15,8 +15,14 @@ const MBBSSubject = () => {
   const [filteredNotes, setFilteredNotes] = useState([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedNote, setSelectedNote] = useState(null);
-  const [selectedYear, setSelectedYear] = useState(parseInt(yearNumber));
   const [loading, setLoading] = useState(true);
+  const userYear = user?.mbbsYear || 1;
+
+  useEffect(() => {
+    if (parseInt(yearNumber, 10) !== userYear) {
+      navigate(`/mbbs/year/${userYear}/subject/${encodeURIComponent(subjectName)}`, { replace: true });
+    }
+  }, [yearNumber, userYear, subjectName, navigate]);
 
   useEffect(() => {
     fetchNotes();
@@ -75,14 +81,7 @@ const MBBSSubject = () => {
   return (
     <div className="min-h-screen bg-gray-50 flex">
       {/* Sidebar */}
-      <MBBSSidebar 
-        selectedYear={selectedYear} 
-        setSelectedYear={(year) => {
-          setSelectedYear(year);
-          navigate('/mbbs/dashboard');
-        }}
-        userYear={user?.mbbsYear}
-      />
+      <MBBSSidebar userYear={userYear} />
 
       {/* Main Content */}
       <div className="flex-1">
@@ -146,8 +145,8 @@ const MBBSSubject = () => {
                     <div className="w-12 h-12 bg-purple/10 rounded-lg flex items-center justify-center">
                       <span className="text-2xl">📄</span>
                     </div>
-                    <span className="px-3 py-1 bg-purple/10 text-purple text-xs font-semibold rounded-full">
-                      PDF
+                    <span className="px-3 py-1 bg-purple/10 text-purple text-xs font-semibold rounded-full uppercase">
+                      {note.fileType || 'pdf'}
                     </span>
                   </div>
                   <h3 className="text-lg font-bold text-gray-800 mb-2 line-clamp-2 group-hover:text-purple transition-colors">
@@ -173,7 +172,7 @@ const MBBSSubject = () => {
       {/* PDF Viewer Modal */}
       <AnimatePresence>
         {selectedNote && (
-          <PDFViewer note={selectedNote} onClose={closeViewer} />
+          <MaterialViewer note={selectedNote} onClose={closeViewer} />
         )}
       </AnimatePresence>
     </div>

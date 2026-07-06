@@ -1,142 +1,190 @@
-const mongoose = require('mongoose');
+const prisma = require('../lib/prisma');
+const { toMongoDoc, toMongoDocs, assignQuestionIds, computeQuizMarks, stripQuizAnswers } = require('../lib/serialize');
+const { buildWhereFromFilter, buildOrderBy } = require('../lib/queryHelpers');
 
-const questionSchema = new mongoose.Schema({
-  questionText: {
-    type: String,
-    required: [true, 'Question text is required'],
-    trim: true
-  },
-  options: {
-    type: [String],
-    required: [true, 'Please provide 4 options'],
-    validate: {
-      validator: function(options) {
-        return options.length === 4;
-      },
-      message: 'Each question must have exactly 4 options'
-    }
-  },
-  correctAnswerIndex: {
-    type: Number,
-    required: [true, 'Please specify the correct answer index'],
-    min: 0,
-    max: 3,
-    validate: {
-      validator: function(value) {
-        return Number.isInteger(value) && value >= 0 && value <= 3;
-      },
-      message: 'Correct answer index must be 0, 1, 2, or 3'
-    }
-  },
-  explanation: {
-    type: String,
-    trim: true
+const applyPopulate = async (quiz, populateSpec) => {
+  if (!populateSpec?.length) {
+    return quiz;
   }
-}, { _id: true });
 
-const quizSchema = new mongoose.Schema({
-  title: {
-    type: String,
-    required: [true, 'Please provide a quiz title'],
-    trim: true,
-    maxlength: [200, 'Title cannot exceed 200 characters']
-  },
-  subject: {
-    type: String,
-    required: [true, 'Please specify the subject'],
-    trim: true
-  },
-  category: {
-    type: String,
-    enum: ['mdcat', 'mbbs'],
-    required: [true, 'Please specify the category (mdcat or mbbs)']
-  },
-  mbbsYear: {
-    type: Number,
-    min: 1,
-    max: 5,
-    validate: {
-      validator: function(value) {
-        if (this.category === 'mbbs') {
-          return value >= 1 && value <= 5;
-        }
-        return true;
-      },
-      message: 'MBBS year must be between 1 and 5 for MBBS category'
-    }
-  },
-  questions: {
-    type: [questionSchema],
-    required: [true, 'Please add at least one question'],
-    validate: {
-      validator: function(questions) {
-        return questions.length > 0;
-      },
-      message: 'Quiz must have at least one question'
-    }
-  },
-  scheduledDate: {
-    type: Date,
-    required: [true, 'Please specify the scheduled date']
-  },
-  durationMinutes: {
-    type: Number,
-    required: [true, 'Please specify the duration in minutes'],
-    min: [5, 'Duration must be at least 5 minutes'],
-    max: [180, 'Duration cannot exceed 180 minutes']
-  },
-  isActive: {
-    type: Boolean,
-    default: true
-  },
-  totalMarks: {
-    type: Number
-  },
-  passingMarks: {
-    type: Number
-  },
-  instructions: {
-    type: String,
-    maxlength: [1000, 'Instructions cannot exceed 1000 characters']
-  },
-  createdBy: {
-    type: mongoose.Schema.Types.ObjectId,
-    ref: 'User',
-    required: true
-  },
-  createdAt: {
-    type: Date,
-    default: Date.now
-  },
-  updatedAt: {
-    type: Date,
-    default: Date.now
+  const mapped = { ...quiz };
+
+  if (populateSpec.some((spec) => String(spec).startsWith('createdBy'))) {
+    const creator = await prisma.user.findUnique({
+      where: { id: quiz.createdBy || quiz.createdById },
+      select: { id: true, name: true, email: true }
+    });
+    mapped.createdBy = creator ? toMongoDoc(creator) : quiz.createdBy;
   }
-});
 
-// Calculate total marks before saving
-quizSchema.pre('save', function(next) {
-  this.totalMarks = this.questions.length;
-  this.passingMarks = Math.ceil(this.questions.length * 0.4); // 40% passing
-  this.updatedAt = Date.now();
-  next();
-});
+  return mapped;
+};
 
-// Virtual for checking if quiz is upcoming
-quizSchema.virtual('isUpcoming').get(function() {
-  return new Date(this.scheduledDate) > new Date();
-});
+const applySelect = (quiz, selectString) => {
+  if (!quiz) {
+    return quiz;
+  }
 
-// Virtual for checking if quiz is live
-quizSchema.virtual('isLive').get(function() {
-  const now = new Date();
-  const scheduledDate = new Date(this.scheduledDate);
-  const endTime = new Date(scheduledDate.getTime() + this.durationMinutes * 60000);
-  return now >= scheduledDate && now <= endTime;
-});
+  if (selectString?.includes('-questions.correctAnswerIndex')) {
+    return {
+      ...quiz,
+      questions: stripQuizAnswers(quiz.questions)
+    };
+  }
 
-// Index for faster queries
-quizSchema.index({ category: 1, subject: 1, scheduledDate: 1 });
-quizSchema.index({ category: 1, mbbsYear: 1, scheduledDate: 1 });
+  return quiz;
+};
 
-module.exports = mongoose.model('Quiz', quizSchema);
+class QuizDocument {
+  constructor(data) {
+    Object.assign(this, data);
+  }
+
+  toObject() {
+    return { ...this };
+  }
+
+  async deleteOne() {
+    await prisma.quiz.delete({ where: { id: this.id || this._id } });
+  }
+}
+
+class QuizQuery {
+  constructor(filter = {}, { single = false } = {}) {
+    this.filter = filter;
+    this.single = single;
+    this.selectString = null;
+    this.populateSpec = null;
+    this.sortSpec = null;
+    this.skipValue = 0;
+    this.limitValue = undefined;
+    this.leanResult = false;
+  }
+
+  select(fields) {
+    this.selectString = fields;
+    return this;
+  }
+
+  populate(...args) {
+    this.populateSpec = args;
+    return this;
+  }
+
+  sort(spec) {
+    this.sortSpec = spec;
+    return this;
+  }
+
+  skip(value) {
+    this.skipValue = value;
+    return this;
+  }
+
+  limit(value) {
+    this.limitValue = value;
+    return this;
+  }
+
+  lean() {
+    this.leanResult = true;
+    return this;
+  }
+
+  async exec() {
+    const where = buildWhereFromFilter(this.filter);
+
+    if (this.single && this.filter.id !== undefined && !this.filter.id) {
+      return null;
+    }
+
+    if (this.single) {
+      const quiz = await prisma.quiz.findFirst({ where });
+      if (!quiz) {
+        return null;
+      }
+      let doc = applySelect(toMongoDoc(quiz), this.selectString);
+      doc = await applyPopulate(doc, this.populateSpec);
+      return this.leanResult ? doc : new QuizDocument(doc);
+    }
+
+    const quizzes = await prisma.quiz.findMany({
+      where,
+      orderBy: buildOrderBy(this.sortSpec || { scheduledDate: 'asc' }),
+      skip: this.skipValue,
+      take: this.limitValue
+    });
+
+    let docs = toMongoDocs(quizzes).map((quiz) => applySelect(quiz, this.selectString));
+
+    if (this.populateSpec) {
+      docs = await Promise.all(docs.map((quiz) => applyPopulate(quiz, this.populateSpec)));
+    }
+
+    return this.leanResult ? docs : docs.map((doc) => new QuizDocument(doc));
+  }
+
+  then(resolve, reject) {
+    return this.exec().then(resolve, reject);
+  }
+}
+
+const Quiz = {
+  find(filter = {}) {
+    return new QuizQuery(filter);
+  },
+
+  findById(id) {
+    return new QuizQuery({ id }, { single: true });
+  },
+
+  async create(data) {
+    const questions = assignQuestionIds(data.questions);
+    const marks = computeQuizMarks(questions);
+
+    const quiz = await prisma.quiz.create({
+      data: {
+        title: data.title,
+        subject: data.subject,
+        category: data.category,
+        mbbsYear: data.mbbsYear ?? null,
+        questions,
+        scheduledDate: new Date(data.scheduledDate),
+        durationMinutes: data.durationMinutes,
+        instructions: data.instructions || null,
+        createdById: data.createdBy,
+        totalMarks: marks.totalMarks,
+        passingMarks: marks.passingMarks
+      }
+    });
+
+    return new QuizDocument(toMongoDoc(quiz));
+  },
+
+  async countDocuments(filter = {}) {
+    return prisma.quiz.count({ where: buildWhereFromFilter(filter) });
+  },
+
+  async findByIdAndUpdate(id, update) {
+    const data = { ...update };
+
+    if (data.scheduledDate !== undefined) {
+      data.scheduledDate = new Date(data.scheduledDate);
+    }
+
+    if (data.questions !== undefined) {
+      data.questions = assignQuestionIds(data.questions);
+      const marks = computeQuizMarks(data.questions);
+      data.totalMarks = marks.totalMarks;
+      data.passingMarks = marks.passingMarks;
+    }
+
+    const quiz = await prisma.quiz.update({
+      where: { id },
+      data
+    });
+    return toMongoDoc(quiz);
+  }
+};
+
+module.exports = Quiz;

@@ -1,0 +1,245 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id                   String              @id @default(uuid())
+  name                 String              @db.VarChar(50)
+  email                String              @unique @db.VarChar(255)
+  password             String
+  role                 UserRole
+  mbbsYear             Int?
+  profilePicture       String              @default("")
+  isVerified           Boolean             @default(false)
+  verificationToken    String?
+  resetPasswordToken   String?
+  resetPasswordExpire  DateTime?
+  createdAt            DateTime            @default(now())
+  notes                Note[]
+  notifications        Notification[]
+  quizzesCreated       Quiz[]              @relation("QuizCreator")
+  quizResults          QuizResult[]
+  subjectsCreated      Subject[]           @relation("SubjectCreator")
+  surveys              Survey[]
+  surveyConfigsCreated SurveyConfig[]      @relation("SurveyConfigCreator")
+  surveyReminderLogs   SurveyReminderLog[]
+  publishedReports     SurveyReport[]      @relation("ReportPublisher")
+
+  @@index([role])
+  @@index([role, mbbsYear])
+  @@index([isVerified])
+  @@index([createdAt(sort: Desc)])
+}
+
+model Subject {
+  id        String   @id @default(uuid())
+  name      String   @db.VarChar(100)
+  category  Category
+  mbbsYear  Int?
+  createdBy String?
+  createdAt DateTime @default(now())
+  notes     Note[]
+  creator   User?    @relation("SubjectCreator", fields: [createdBy], references: [id])
+
+  @@unique([name, category, mbbsYear])
+  @@index([category])
+}
+
+model Note {
+  id               String   @id @default(uuid())
+  title            String   @db.VarChar(200)
+  subject          String
+  subjectRefId     String?
+  category         Category
+  mbbsYear         Int?
+  fileUrl          String
+  filePublicId     String
+  fileSize         Int?
+  fileType         String   @default("pdf")
+  mimeType         String   @default("application/pdf")
+  originalFileName String   @default("")
+  pageCount        Int?
+  uploadedById     String
+  description      String?  @db.VarChar(500)
+  downloads        Int      @default(0)
+  views            Int      @default(0)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+  subjectRef       Subject? @relation(fields: [subjectRefId], references: [id])
+  uploadedBy       User     @relation(fields: [uploadedById], references: [id])
+
+  @@index([category, subject])
+  @@index([category, mbbsYear, subject])
+  @@index([createdAt(sort: Desc)])
+}
+
+model Quiz {
+  id               String       @id @default(uuid())
+  title            String       @db.VarChar(200)
+  subject          String
+  category         Category
+  mbbsYear         Int?
+  questions        Json
+  scheduledDate    DateTime
+  durationMinutes  Int
+  isActive         Boolean      @default(true)
+  resultsAnnounced Boolean      @default(false)
+  totalMarks       Int?
+  passingMarks     Int?
+  instructions     String?      @db.VarChar(1000)
+  createdById      String
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+  createdBy        User         @relation("QuizCreator", fields: [createdById], references: [id])
+  results          QuizResult[]
+
+  @@index([category, subject, scheduledDate])
+  @@index([category, mbbsYear, scheduledDate])
+  @@index([isActive])
+}
+
+model QuizResult {
+  id             String   @id @default(uuid())
+  userId         String
+  quizId         String
+  score          Float
+  correctAnswers Int
+  wrongAnswers   Int
+  unanswered     Int      @default(0)
+  answers        Json
+  totalTimeTaken Int
+  isPassed       Boolean  @default(false)
+  rank           Int?
+  percentile     Float?
+  submittedAt    DateTime @default(now())
+  quiz           Quiz     @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, quizId])
+  @@index([quizId, score(sort: Desc)])
+  @@index([userId, submittedAt(sort: Desc)])
+}
+
+model Notification {
+  id            String           @id @default(uuid())
+  userId        String
+  subject       String           @db.VarChar(300)
+  preview       String           @default("") @db.VarChar(500)
+  type          NotificationType @default(general)
+  link          String           @default("")
+  mailtoSubject String           @default("")
+  isRead        Boolean          @default(false)
+  createdAt     DateTime         @default(now())
+  user          User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead, createdAt(sort: Desc)])
+}
+
+model Survey {
+  id              String            @id @default(uuid())
+  userId          String
+  satisfaction    SatisfactionLevel
+  subjectFeedback String[]
+  suggestions     String?           @db.VarChar(1000)
+  rating          Int?
+  wouldRecommend  Boolean?
+  submittedAt     DateTime          @default(now())
+  month           String
+  year            Int
+  user            User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, month, year])
+  @@index([submittedAt(sort: Desc)])
+  @@index([satisfaction])
+}
+
+model SurveyReport {
+  id          String    @id @default(uuid())
+  month       String
+  year        Int
+  title       String    @default("Monthly Survey Summary") @db.VarChar(200)
+  summary     String    @default("") @db.VarChar(2000)
+  stats       Json      @default("{}")
+  isPublished Boolean   @default(false)
+  publishedAt DateTime?
+  publishedBy String?
+  createdAt   DateTime  @default(now())
+  publisher   User?     @relation("ReportPublisher", fields: [publishedBy], references: [id])
+
+  @@unique([month, year])
+}
+
+model SurveySettings {
+  id                String   @id @default("default")
+  autoMonthly       Boolean  @default(true)
+  defaultPublishDay Int      @default(1)
+  updatedAt         DateTime @updatedAt
+}
+
+model SurveyConfig {
+  id                 String    @id @default(uuid())
+  month              String
+  year               Int
+  title              String    @default("Monthly Student Feedback Survey") @db.VarChar(200)
+  welcomeMessage     String    @default("") @db.VarChar(1000)
+  publishDay         Int       @default(1)
+  isPublished        Boolean   @default(false)
+  publishedAt        DateTime?
+  useCustomQuestions Boolean   @default(false)
+  customQuestions    Json?
+  autoCreated        Boolean   @default(false)
+  createdById        String?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+  creator            User?     @relation("SurveyConfigCreator", fields: [createdById], references: [id])
+
+  @@unique([month, year])
+  @@index([isPublished])
+}
+
+model SurveyReminderLog {
+  id           String   @id @default(uuid())
+  userId       String
+  month        String
+  year         Int
+  reminderType String   @db.VarChar(20)
+  sentAt       DateTime @default(now())
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, month, year])
+  @@index([sentAt(sort: Desc)])
+}
+
+enum UserRole {
+  mdcat
+  mbbs
+  admin
+}
+
+enum Category {
+  mdcat
+  mbbs
+}
+
+enum NotificationType {
+  quiz_reminder
+  quiz_result
+  quiz_final
+  verification
+  survey
+  general
+  quiz_missed
+  survey_reminder
+}
+
+enum SatisfactionLevel {
+  Very_satisfied @map("Very satisfied")
+  Satisfied
+  Neutral
+  Unsatisfied
+}

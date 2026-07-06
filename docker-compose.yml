@@ -1,29 +1,26 @@
 version: '3.8'
 
 services:
-  # MongoDB Database
-  mongodb:
-    image: mongo:7.0
-    container_name: medprep-mongodb
+  postgres:
+    image: postgres:16-alpine
+    container_name: medprep-postgres
     restart: unless-stopped
     environment:
-      MONGO_INITDB_ROOT_USERNAME: ${MONGO_USERNAME:-admin}
-      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_PASSWORD:-password123}
-      MONGO_INITDB_DATABASE: medprep-pakistan
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-password123}
+      POSTGRES_DB: ${POSTGRES_DB:-medprep_pakistan}
     ports:
-      - "27017:27017"
+      - "5432:5432"
     volumes:
-      - mongodb_data:/data/db
-      - mongodb_config:/data/configdb
+      - postgres_data:/var/lib/postgresql/data
     networks:
       - medprep-network
     healthcheck:
-      test: echo 'db.runCommand("ping").ok' | mongosh localhost:27017/test --quiet
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-medprep_pakistan}"]
       interval: 10s
       timeout: 5s
       retries: 5
 
-  # Application Server
   app:
     build:
       context: .
@@ -35,7 +32,7 @@ services:
     environment:
       NODE_ENV: production
       PORT: 5000
-      MONGODB_URI: mongodb://${MONGO_USERNAME:-admin}:${MONGO_PASSWORD:-password123}@mongodb:27017/medprep-pakistan?authSource=admin
+      DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-password123}@postgres:5432/${POSTGRES_DB:-medprep_pakistan}
       JWT_SECRET: ${JWT_SECRET}
       JWT_EXPIRE: ${JWT_EXPIRE:-7d}
       EMAIL_HOST: ${EMAIL_HOST}
@@ -43,15 +40,18 @@ services:
       EMAIL_USER: ${EMAIL_USER}
       EMAIL_PASSWORD: ${EMAIL_PASSWORD}
       EMAIL_FROM: ${EMAIL_FROM}
-      CLOUDINARY_CLOUD_NAME: ${CLOUDINARY_CLOUD_NAME}
-      CLOUDINARY_API_KEY: ${CLOUDINARY_API_KEY}
-      CLOUDINARY_API_SECRET: ${CLOUDINARY_API_SECRET}
+      MBBS_GOOGLE_SERVICE_ACCOUNT_EMAIL: ${MBBS_GOOGLE_SERVICE_ACCOUNT_EMAIL}
+      MBBS_GOOGLE_PRIVATE_KEY: ${MBBS_GOOGLE_PRIVATE_KEY}
+      MBBS_GOOGLE_DRIVE_FOLDER_ID: ${MBBS_GOOGLE_DRIVE_FOLDER_ID}
+      MDCAT_GOOGLE_SERVICE_ACCOUNT_EMAIL: ${MDCAT_GOOGLE_SERVICE_ACCOUNT_EMAIL}
+      MDCAT_GOOGLE_PRIVATE_KEY: ${MDCAT_GOOGLE_PRIVATE_KEY}
+      MDCAT_GOOGLE_DRIVE_FOLDER_ID: ${MDCAT_GOOGLE_DRIVE_FOLDER_ID}
       CLIENT_URL: ${CLIENT_URL:-http://localhost:3000}
       ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@medprep.pk}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-Admin@123456}
       ADMIN_NAME: ${ADMIN_NAME:-Admin User}
     depends_on:
-      mongodb:
+      postgres:
         condition: service_healthy
     volumes:
       - ./server/uploads:/app/server/uploads
@@ -65,7 +65,6 @@ services:
       retries: 3
       start_period: 40s
 
-  # Nginx Reverse Proxy (Optional)
   nginx:
     image: nginx:alpine
     container_name: medprep-nginx
@@ -82,9 +81,7 @@ services:
       - medprep-network
 
 volumes:
-  mongodb_data:
-    driver: local
-  mongodb_config:
+  postgres_data:
     driver: local
 
 networks:

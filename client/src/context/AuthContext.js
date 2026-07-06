@@ -50,14 +50,17 @@ export const AuthProvider = ({ children }) => {
   const register = async (userData) => {
     try {
       const { data } = await axios.post('/auth/register', userData);
-      setToken(data.token);
-      setUser(data.user);
+      // setToken(data.token);
+      // setUser(data.user);
       toast.success(data.message);
-      return { success: true, user: data.user };
+      return { success: true };
     } catch (error) {
-      const message = error.response?.data?.message || 'Registration failed';
+      const message =
+    error.response?.data?.errors?.[0]?.message ||
+    error.response?.data?.message ||
+    'Registration failed';
       toast.error(message);
-      return { success: false, message };
+      return { success: false, message};
     }
   };
 
@@ -65,12 +68,22 @@ export const AuthProvider = ({ children }) => {
   const login = async (credentials) => {
     try {
       const { data } = await axios.post('/auth/login', credentials);
+       if (!data.user.isVerified) {
+      toast.error('Please verify your email before login');
+      return { success: false };
+    }
+      // Set token synchronously before navigation to avoid 401 race on dashboard
+      localStorage.setItem('token', data.token);
+      axios.defaults.headers.common['Authorization'] = `Bearer ${data.token}`;
       setToken(data.token);
       setUser(data.user);
       toast.success(data.message);
       return { success: true, user: data.user };
     } catch (error) {
-      const message = error.response?.data?.message || 'Login failed';
+      const message =
+    error.response?.data?.errors?.[0]?.message ||
+    error.response?.data?.message ||
+     'Login failed';
       toast.error(message);
       return { success: false, message };
     }
@@ -95,7 +108,10 @@ export const AuthProvider = ({ children }) => {
       toast.success(data.message);
       return { success: true };
     } catch (error) {
-      const message = error.response?.data?.message || 'Verification failed';
+      const message =
+    error.response?.data?.errors?.[0]?.message ||
+    error.response?.data?.message ||
+      'Verification failed';
       toast.error(message);
       return { success: false, message };
     }

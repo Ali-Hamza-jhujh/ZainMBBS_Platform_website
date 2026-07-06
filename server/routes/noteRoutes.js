@@ -5,7 +5,8 @@ const {
   getNote,
   getSubjects,
   uploadNote,
-  deleteNote
+  deleteNote,
+  streamNoteFile
 } = require('../controllers/noteController');
 const { protect, authorize } = require('../middleware/auth');
 const upload = require('../middleware/upload');
@@ -13,6 +14,7 @@ const upload = require('../middleware/upload');
 // Public routes (protected by authentication)
 router.get('/', protect, getNotes);
 router.get('/subjects/:category', protect, getSubjects);
+router.get('/:id/file', protect, streamNoteFile);
 router.get('/:id', protect, getNote);
 
 // Admin routes

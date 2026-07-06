@@ -17,13 +17,19 @@ const scheduleQuizReminders = () => {
       const endOfDay = new Date(twoDaysFromNow.setHours(23, 59, 59, 999));
 
       // Find quizzes scheduled exactly 2 days from now
-      const upcomingQuizzes = await Quiz.find({
+      const upcomingQuizzesRaw = await Quiz.find({
         scheduledDate: {
           $gte: startOfDay,
           $lte: endOfDay
         },
         isActive: true
-      });
+      }).lean();
+
+      const upcomingQuizzes = Array.isArray(upcomingQuizzesRaw)
+        ? upcomingQuizzesRaw
+        : upcomingQuizzesRaw
+        ? [upcomingQuizzesRaw]
+        : [];
 
       console.log(`📋 Found ${upcomingQuizzes.length} quizzes scheduled for ${startOfDay.toDateString()}`);
 
@@ -40,23 +46,19 @@ const scheduleQuizReminders = () => {
 
         // Get recipients based on quiz category
         if (quiz.category === 'mdcat') {
-          // Get all MDCAT students
-          const mdcatStudents = await User.find({ 
+          const mdcatStudentsRaw = await User.find({ 
             role: 'mdcat',
             isVerified: true 
           }).select('name email');
-          
-          recipients = mdcatStudents;
+          recipients = Array.isArray(mdcatStudentsRaw) ? mdcatStudentsRaw : mdcatStudentsRaw ? [mdcatStudentsRaw] : [];
           console.log(`   👥 Found ${recipients.length} MDCAT students`);
         } else if (quiz.category === 'mbbs') {
-          // Get MBBS students of specific year
-          const mbbsStudents = await User.find({ 
+          const mbbsStudentsRaw = await User.find({ 
             role: 'mbbs',
             mbbsYear: quiz.mbbsYear,
             isVerified: true 
           }).select('name email mbbsYear');
-          
-          recipients = mbbsStudents;
+          recipients = Array.isArray(mbbsStudentsRaw) ? mbbsStudentsRaw : mbbsStudentsRaw ? [mbbsStudentsRaw] : [];
           console.log(`   👥 Found ${recipients.length} MBBS Year ${quiz.mbbsYear} students`);
         }
 
@@ -156,9 +158,21 @@ const scheduleQuizReminders = () => {
           </html>
         `;
 
-        // Send bulk emails
         console.log(`   📧 Sending emails to ${recipients.length} recipients...`);
         const results = await sendBulkEmails(recipients, subject, htmlTemplate);
+
+        const { createBulkNotifications } = require('../utils/notificationService');
+        const successfulRecipients = results.filter((r) => r.success).map((r) => {
+          const match = recipients.find((rec) => rec.email === r.email);
+          return match?._id;
+        }).filter(Boolean);
+        await createBulkNotifications(successfulRecipients, {
+          subject,
+          preview: `${quiz.title} starts ${new Date(quiz.scheduledDate).toLocaleDateString()}. Tap to open in email.`,
+          type: 'quiz_reminder',
+          link: `${process.env.CLIENT_URL}/quiz/${quiz._id}`,
+          mailtoSubject: subject
+        });
 
         // Log results
         const successCount = results.filter(r => r.success).length;

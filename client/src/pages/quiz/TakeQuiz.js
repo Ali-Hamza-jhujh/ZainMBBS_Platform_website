@@ -2,13 +2,15 @@ import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import toast from 'react-hot-toast';
-import { FiClock, FiChevronLeft, FiChevronRight, FiCheck } from 'react-icons/fi';
+import { FiClock, FiChevronLeft, FiChevronRight, FiCheck, FiCalendar, FiLock } from 'react-icons/fi';
 import { motion } from 'framer-motion';
+import { formatDateTime } from '../../utils/helpers';
 
 const TakeQuiz = () => {
   const { quizId } = useParams();
   const navigate = useNavigate();
   const [quiz, setQuiz] = useState(null);
+  const [quizBlocked, setQuizBlocked] = useState(null);
   const [currentQuestion, setCurrentQuestion] = useState(0);
   const [answers, setAnswers] = useState([]);
   const [timeRemaining, setTimeRemaining] = useState(0);
@@ -38,10 +40,13 @@ const TakeQuiz = () => {
   const fetchQuiz = async () => {
     try {
       const { data } = await axios.get(`/quizzes/${quizId}`);
-      
+
       if (data.attempted) {
-        toast.error('You have already attempted this quiz');
-        navigate(`/quiz/${quizId}/result`);
+        if (data.quiz?.quizStatus === 'closed') {
+          navigate(`/quiz/${quizId}/result`);
+        } else {
+          navigate(`/quiz/${quizId}/submitted`);
+        }
         return;
       }
 
@@ -50,8 +55,18 @@ const TakeQuiz = () => {
       setAnswers(new Array(data.quiz.questions.length).fill({ selectedOptionIndex: -1 }));
       setLoading(false);
     } catch (error) {
-      console.error('Error fetching quiz:', error);
-      toast.error('Failed to load quiz');
+      const message = error.response?.data?.message || 'Failed to load quiz';
+      const windowStart = error.response?.data?.windowStart;
+      const windowEnd = error.response?.data?.windowEnd;
+      const quizStatus = error.response?.data?.quizStatus;
+
+      if (error.response?.status === 403) {
+        setQuizBlocked({ message, windowStart, windowEnd, quizStatus });
+        setLoading(false);
+        return;
+      }
+
+      toast.error(message);
       navigate(-1);
     }
   };
@@ -89,11 +104,15 @@ const TakeQuiz = () => {
         totalTimeTaken
       });
 
-      toast.success('Quiz submitted successfully!');
-      navigate(`/quiz/${quizId}/result`);
+      toast.success(data.message || 'Quiz submitted successfully!');
+      navigate(`/quiz/${quizId}/submitted`);
     } catch (error) {
       console.error('Error submitting quiz:', error);
-      toast.error(error.response?.data?.message || 'Failed to submit quiz');
+       const message =
+    error.response?.data?.errors?.[0]?.message ||
+    error.response?.data?.message ||
+    'Failed to submit quiz';
+      toast.error(message);
       setSubmitting(false);
     }
   };
@@ -112,6 +131,40 @@ const TakeQuiz = () => {
     return (
       <div className="min-h-screen flex items-center justify-center">
         <div className="animate-spin rounded-full h-16 w-16 border-t-2 border-b-2 border-primary"></div>
+      </div>
+    );
+  }
+
+  if (quizBlocked) {
+    return (
+      <div className="min-h-screen bg-gray-50 flex items-center justify-center p-4">
+        <div className="bg-white rounded-2xl shadow-card max-w-lg w-full p-8 text-center">
+          <div className="w-16 h-16 bg-amber/10 rounded-full flex items-center justify-center mx-auto mb-4">
+            {quizBlocked.quizStatus === 'upcoming' ? (
+              <FiCalendar className="w-8 h-8 text-amber" />
+            ) : (
+              <FiLock className="w-8 h-8 text-gray-500" />
+            )}
+          </div>
+          <h1 className="text-xl font-bold text-gray-800 mb-2">
+            {quizBlocked.quizStatus === 'upcoming' ? 'Quiz Not Yet Open' : 'Quiz Window Closed'}
+          </h1>
+          <p className="text-gray-600 mb-6">{quizBlocked.message}</p>
+          {quizBlocked.windowStart && (
+            <div className="bg-gray-50 rounded-xl p-4 text-sm text-gray-700 mb-6 text-left space-y-2">
+              <p><strong>Opens:</strong> {formatDateTime(quizBlocked.windowStart)}</p>
+              {quizBlocked.windowEnd && (
+                <p><strong>Closes:</strong> {formatDateTime(quizBlocked.windowEnd)}</p>
+              )}
+            </div>
+          )}
+          <button
+            onClick={() => navigate(-1)}
+            className="px-6 py-3 bg-primary text-white rounded-xl font-semibold hover:bg-primary-dark transition-colors"
+          >
+            Back to Dashboard
+          </button>
+        </div>
       </div>
     );
   }

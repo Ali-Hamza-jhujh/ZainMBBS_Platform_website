@@ -1,27 +1,26 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { FiHome, FiBell, FiUser, FiLogOut } from 'react-icons/fi';
-import { motion } from 'framer-motion';
+import { FiHome, FiUser, FiLogOut } from 'react-icons/fi';
+import NotificationBell from './NotificationBell';
 
-const MBBSSidebar = ({ selectedYear, setSelectedYear, userYear }) => {
+const MBBSSidebar = ({ userYear }) => {
   const navigate = useNavigate();
   const { logout } = useAuth();
 
-  const years = [
-    { number: 1, name: '1st Year' },
-    { number: 2, name: '2nd Year' },
-    { number: 3, name: '3rd Year' },
-    { number: 4, name: '4th Year' },
-    { number: 5, name: '5th Year' },
-  ];
+  const yearNames = {
+    1: '1st Year',
+    2: '2nd Year',
+    3: '3rd Year',
+    4: '4th Year',
+    5: '5th Year'
+  };
 
   return (
-    <div className="w-64 bg-[#042C53] min-h-screen flex flex-col">
-      {/* Logo */}
-      <div className="p-6 border-b border-white/10">
+    <div className="w-64 bg-gradient-to-b from-indigo-950 via-violet-950 to-indigo-950 min-h-screen flex flex-col">
+      <div className="p-6 border-b border-indigo-800/50">
         <div className="flex items-center space-x-3">
-          <div className="w-10 h-10 bg-gradient-to-br from-purple to-purple-light rounded-xl flex items-center justify-center">
+          <div className="w-10 h-10 bg-gradient-to-br from-indigo-500 to-violet-500 rounded-xl flex items-center justify-center">
             <span className="text-white font-bold text-lg">MP</span>
           </div>
           <div>
@@ -31,9 +30,7 @@ const MBBSSidebar = ({ selectedYear, setSelectedYear, userYear }) => {
         </div>
       </div>
 
-      {/* Navigation */}
       <div className="flex-1 py-6">
-        {/* Main Links */}
         <div className="px-4 mb-6">
           <button
             onClick={() => navigate('/mbbs/dashboard')}
@@ -42,41 +39,22 @@ const MBBSSidebar = ({ selectedYear, setSelectedYear, userYear }) => {
             <FiHome className="w-5 h-5" />
             <span className="font-medium">Dashboard</span>
           </button>
-          <button
-            className="w-full flex items-center space-x-3 px-4 py-3 text-white/70 hover:bg-white/10 rounded-lg transition-colors mt-2"
-          >
-            <FiBell className="w-5 h-5" />
-            <span className="font-medium">Notifications</span>
-          </button>
+          <div className="w-full flex items-center space-x-3 px-4 py-3 mt-2">
+            <NotificationBell accent="purple" dark />
+            <span className="font-medium text-white/70 text-sm">Notifications</span>
+          </div>
         </div>
 
-        {/* Years Section */}
         <div className="px-4">
           <div className="text-white/40 text-xs font-semibold uppercase tracking-wider mb-3 px-4">
-            Years
+            Your Year
           </div>
-          <div className="space-y-1">
-            {years.map((year) => (
-              <motion.button
-                key={year.number}
-                whileHover={{ x: 4 }}
-                onClick={() => setSelectedYear(year.number)}
-                className={`w-full flex items-center justify-between px-4 py-3 rounded-lg transition-all ${
-                  selectedYear === year.number
-                    ? 'bg-purple text-white shadow-lg'
-                    : 'text-white/70 hover:bg-white/10'
-                }`}
-              >
-                <span className="font-medium">{year.name}</span>
-                {year.number === userYear && (
-                  <span className="w-2 h-2 bg-green rounded-full"></span>
-                )}
-              </motion.button>
-            ))}
+          <div className="px-4 py-3 rounded-lg bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-lg">
+            <span className="font-medium">{yearNames[userYear] || `${userYear}th Year`}</span>
+            <p className="text-white/70 text-xs mt-1">Content is limited to your registered year</p>
           </div>
         </div>
 
-        {/* Account Section */}
         <div className="px-4 mt-8">
           <div className="text-white/40 text-xs font-semibold uppercase tracking-wider mb-3 px-4">
             Account
@@ -98,10 +76,9 @@ const MBBSSidebar = ({ selectedYear, setSelectedYear, userYear }) => {
         </div>
       </div>
 
-      {/* Footer */}
-      <div className="p-4 border-t border-white/10">
+      <div className="p-4 border-t border-indigo-800/50">
         <p className="text-white/40 text-xs text-center">
-          © 2024 MedPrep Pakistan
+          © {new Date().getFullYear()} MedPrep Pakistan
         </p>
       </div>
     </div>

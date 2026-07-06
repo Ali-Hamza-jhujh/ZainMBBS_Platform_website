@@ -3,13 +3,25 @@ const path = require('path');
 const fs = require('fs');
 const { sanitizeFilename } = require('../utils/sanitize');
 
-// Ensure uploads directory exists
+const ALLOWED_MIME_TYPES = {
+  'application/pdf': { ext: '.pdf', label: 'PDF' },
+  'application/epub+zip': { ext: '.epub', label: 'EPUB' },
+  'application/msword': { ext: '.doc', label: 'DOC' },
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document': { ext: '.docx', label: 'DOCX' },
+  'application/vnd.ms-powerpoint': { ext: '.ppt', label: 'PPT' },
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation': { ext: '.pptx', label: 'PPTX' },
+  'text/plain': { ext: '.txt', label: 'TXT' },
+  'image/jpeg': { ext: '.jpg', label: 'Image' },
+  'image/png': { ext: '.png', label: 'Image' },
+  'image/webp': { ext: '.webp', label: 'Image' },
+  'image/gif': { ext: '.gif', label: 'Image' }
+};
+
 const uploadsDir = path.join(__dirname, '../uploads');
 if (!fs.existsSync(uploadsDir)) {
   fs.mkdirSync(uploadsDir, { recursive: true });
 }
 
-// Configure storage
 const storage = multer.diskStorage({
   destination: function (req, file, cb) {
     cb(null, uploadsDir);
@@ -23,33 +35,22 @@ const storage = multer.diskStorage({
   }
 });
 
-// File filter with enhanced security
 const fileFilter = (req, file, cb) => {
-  // Check MIME type
-  if (file.mimetype !== 'application/pdf') {
-    return cb(new Error('Only PDF files are allowed'), false);
+  if (!ALLOWED_MIME_TYPES[file.mimetype]) {
+    return cb(new Error('File type not supported. Allowed: PDF, EPUB, DOC, DOCX, PPT, PPTX, TXT, and images.'), false);
   }
-  
-  // Check file extension
-  const ext = path.extname(file.originalname).toLowerCase();
-  if (ext !== '.pdf') {
-    return cb(new Error('Invalid file extension'), false);
-  }
-  
   cb(null, true);
 };
 
-// Configure multer with enhanced security
 const upload = multer({
-  storage: storage,
-  fileFilter: fileFilter,
+  storage,
+  fileFilter,
   limits: {
-    fileSize: 50 * 1024 * 1024, // 50MB max file size
-    files: 1 // Only one file at a time
+    fileSize: 50 * 1024 * 1024,
+    files: 1
   }
 });
 
-// Error handling middleware for multer
 const handleMulterError = (err, req, res, next) => {
   if (err instanceof multer.MulterError) {
     if (err.code === 'LIMIT_FILE_SIZE') {
@@ -69,8 +70,15 @@ const handleMulterError = (err, req, res, next) => {
       message: `Upload error: ${err.message}`
     });
   }
+  if (err?.message?.includes('File type')) {
+    return res.status(400).json({ success: false, message: err.message });
+  }
   next(err);
 };
 
+const getFileMeta = (mimetype) => ALLOWED_MIME_TYPES[mimetype] || { ext: '', label: 'File' };
+
 module.exports = upload;
 module.exports.handleMulterError = handleMulterError;
+module.exports.ALLOWED_MIME_TYPES = ALLOWED_MIME_TYPES;
+module.exports.getFileMeta = getFileMeta;

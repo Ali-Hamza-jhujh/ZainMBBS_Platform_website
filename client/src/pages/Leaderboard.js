@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import axios from 'axios';
-import { FiTrophy, FiAward, FiMedal, FiFilter, FiArrowLeft } from 'react-icons/fi';
+import { FiAward, FiFilter, FiArrowLeft, FiClock, FiUsers } from 'react-icons/fi';
 import { motion } from 'framer-motion';
 
 const Leaderboard = () => {
@@ -14,6 +14,8 @@ const Leaderboard = () => {
   const [selectedSubject, setSelectedSubject] = useState('');
   const [subjects, setSubjects] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [blocked, setBlocked] = useState(null);
+  const [meta, setMeta] = useState(null);
 
   useEffect(() => {
     if (quizId) {
@@ -24,18 +26,29 @@ const Leaderboard = () => {
   }, [quizId, selectedSubject]);
 
   const fetchQuizLeaderboard = async () => {
+    setLoading(true);
+    setBlocked(null);
     try {
       const { data } = await axios.get(`/leaderboard/quiz/${quizId}`);
       setLeaderboard(data.leaderboard);
       setQuiz(data.quiz);
-      setLoading(false);
+      setMeta({
+        submissionCount: data.submissionCount,
+        eligibleCount: data.eligibleCount,
+        submissionRate: data.submissionRate
+      });
     } catch (error) {
-      console.error('Error fetching leaderboard:', error);
+      if (error.response?.status === 403) {
+        setBlocked(error.response.data);
+      }
+      setLeaderboard([]);
+    } finally {
       setLoading(false);
     }
   };
 
   const fetchGeneralLeaderboard = async () => {
+    setLoading(true);
     try {
       const params = {
         category: user.role === 'admin' ? undefined : user.role
@@ -52,17 +65,17 @@ const Leaderboard = () => {
       const { data } = await axios.get('/leaderboard', { params });
       setLeaderboard(data.leaderboard);
 
-      // Extract unique subjects
-      const uniqueSubjects = [...new Set(
-        data.leaderboard.flatMap(entry => 
-          entry.user.role === user.role ? [selectedSubject] : []
+      const uniqueSubjects = [
+        ...new Set(
+          data.leaderboard.flatMap((entry) =>
+            entry.recentQuizzes?.map((q) => q.subject) || []
+          )
         )
-      )];
-      setSubjects(uniqueSubjects);
-      
-      setLoading(false);
+      ].filter(Boolean);
+      setSubjects(uniqueSubjects.length > 0 ? uniqueSubjects : []);
     } catch (error) {
       console.error('Error fetching leaderboard:', error);
+    } finally {
       setLoading(false);
     }
   };
@@ -91,12 +104,10 @@ const Leaderboard = () => {
   }
 
   const topThree = leaderboard.slice(0, 3);
-  const restOfLeaderboard = leaderboard.slice(3);
 
   return (
     <div className="min-h-screen bg-gray-50 py-8">
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
-        {/* Header */}
         <div className="mb-8">
           <button
             onClick={() => navigate(-1)}
@@ -105,17 +116,26 @@ const Leaderboard = () => {
             <FiArrowLeft className="w-5 h-5" />
             <span>Back</span>
           </button>
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between flex-wrap gap-4">
             <div>
               <h1 className="text-3xl font-bold text-gray-800 mb-2">
                 {quizId ? 'Quiz Leaderboard' : 'Leaderboard'}
               </h1>
               {quiz && (
-                <p className="text-gray-600">{quiz.title} - {quiz.subject}</p>
+                <p className="text-gray-600">
+                  {quiz.title} — {quiz.subject}
+                  {quiz.category === 'mbbs' ? ` · MBBS Year ${quiz.mbbsYear}` : ' · MDCAT'}
+                </p>
               )}
               {!quizId && (
                 <p className="text-gray-600">
                   {user.role === 'mdcat' ? 'MDCAT Students' : `MBBS Year ${user.mbbsYear} Students`}
+                </p>
+              )}
+              {meta && (
+                <p className="text-sm text-gray-500 mt-1 flex items-center gap-1">
+                  <FiUsers className="w-4 h-4" />
+                  {meta.submissionCount} of {meta.eligibleCount} students submitted ({meta.submissionRate}%)
                 </p>
               )}
             </div>
@@ -128,7 +148,7 @@ const Leaderboard = () => {
                   className="px-4 py-2 border-2 border-gray-200 rounded-lg focus:border-primary focus:ring-2 focus:ring-primary/20 outline-none"
                 >
                   <option value="">All Subjects</option>
-                  {subjects.map(subject => (
+                  {subjects.map((subject) => (
                     <option key={subject} value={subject}>{subject}</option>
                   ))}
                 </select>
@@ -137,15 +157,34 @@ const Leaderboard = () => {
           </div>
         </div>
 
-        {leaderboard.length === 0 ? (
+        {blocked ? (
+          <div className="bg-white rounded-2xl shadow-card p-12 text-center max-w-lg mx-auto">
+            <div className="w-16 h-16 bg-amber/10 rounded-full flex items-center justify-center mx-auto mb-4">
+              <FiClock className="w-8 h-8 text-amber" />
+            </div>
+            <h3 className="text-xl font-bold text-gray-800 mb-3">Leaderboard Not Available Yet</h3>
+            <p className="text-gray-600 mb-4">{blocked.message}</p>
+            {blocked.submissionCount !== undefined && (
+              <p className="text-sm text-gray-500">
+                {blocked.submissionCount} of {blocked.eligibleCount} students have submitted
+                {blocked.submissionRate !== undefined && ` (${blocked.submissionRate}%)`}
+              </p>
+            )}
+            <button
+              onClick={() => navigate(-1)}
+              className="mt-6 px-6 py-2 bg-primary text-white rounded-lg font-medium hover:bg-primary-dark"
+            >
+              Go Back
+            </button>
+          </div>
+        ) : leaderboard.length === 0 ? (
           <div className="bg-white rounded-2xl shadow-card p-12 text-center">
-            <FiTrophy className="w-16 h-16 text-gray-400 mx-auto mb-4" />
+            <FiAward className="w-16 h-16 text-gray-400 mx-auto mb-4" />
             <h3 className="text-xl font-bold text-gray-800 mb-2">No rankings yet</h3>
             <p className="text-gray-600">Be the first to take a quiz and appear on the leaderboard!</p>
           </div>
         ) : (
           <>
-            {/* Top 3 Podium */}
             {topThree.length > 0 && (
               <div className="mb-12">
                 <div className="flex items-end justify-center gap-4 mb-8">
@@ -154,7 +193,7 @@ const Leaderboard = () => {
                     if (!podium) return null;
 
                     const score = quizId ? entry.score : entry.avgScore;
-                    const userName = quizId ? entry.user.name : entry.user.name;
+                    const userName = entry.user.name;
 
                     return (
                       <motion.div
@@ -184,7 +223,6 @@ const Leaderboard = () => {
               </div>
             )}
 
-            {/* Full Ranking Table */}
             <div className="bg-white rounded-2xl shadow-card overflow-hidden">
               <div className="overflow-x-auto">
                 <table className="w-full">
@@ -206,11 +244,9 @@ const Leaderboard = () => {
                   </thead>
                   <tbody className="divide-y divide-gray-200">
                     {leaderboard.map((entry, index) => {
-                      const isCurrentUser = quizId 
-                        ? entry.user._id === user.id 
-                        : entry.user._id === user.id;
+                      const isCurrentUser = entry.user._id === user.id;
                       const score = quizId ? entry.score : entry.avgScore;
-                      const userName = quizId ? entry.user.name : entry.user.name;
+                      const userName = entry.user.name;
                       const rank = entry.rank || index + 1;
 
                       return (

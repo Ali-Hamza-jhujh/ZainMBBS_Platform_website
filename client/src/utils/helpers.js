@@ -22,6 +22,14 @@ export const formatDateTime = (date) => {
   });
 };
 
+// Convert stored date to value for datetime-local input (local timezone)
+export const toLocalDateTimeInput = (date) => {
+  if (!date) return '';
+  const d = new Date(date);
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+};
+
 // Format time remaining
 export const formatTimeRemaining = (seconds) => {
   if (seconds <= 0) return '00:00';
@@ -54,18 +62,20 @@ export const truncateText = (text, maxLength = 100) => {
   return text.substring(0, maxLength) + '...';
 };
 
-// Get quiz status
-export const getQuizStatus = (scheduledDate) => {
+// Get quiz live status based on schedule + duration window
+export const getQuizLiveStatus = (quiz) => {
   const now = new Date();
-  const quizDate = new Date(scheduledDate);
-  
-  if (quizDate > now) {
-    return 'upcoming';
-  } else if (quizDate.toDateString() === now.toDateString()) {
-    return 'active';
-  } else {
-    return 'completed';
-  }
+  const start = new Date(quiz.scheduledDate);
+  const end = new Date(start.getTime() + (quiz.durationMinutes || 30) * 60000);
+
+  if (now < start) return 'upcoming';
+  if (now <= end) return 'live';
+  return 'closed';
+};
+
+// Get quiz status (legacy helper)
+export const getQuizStatus = (scheduledDate, durationMinutes = 30) => {
+  return getQuizLiveStatus({ scheduledDate, durationMinutes });
 };
 
 // Get time until quiz

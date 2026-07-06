@@ -1,15 +1,26 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import axios from 'axios';
-import { FiBell, FiBook, FiTrendingUp, FiAward, FiCalendar, FiChevronRight, FiLogOut, FiUser } from 'react-icons/fi';
+import NotificationBell from '../../components/NotificationBell';
+import UserProfileDropdown from '../../components/UserProfileDropdown';
+import { FiBook, FiTrendingUp, FiAward, FiCalendar, FiChevronRight } from 'react-icons/fi';
 import { motion } from 'framer-motion';
 import MBBSSidebar from '../../components/MBBSSidebar';
+import QuizScheduleCard from '../../components/QuizScheduleCard';
+import SurveyReminderModal from '../../components/SurveyReminderModal';
+
+const statCards = [
+  { key: 'testsCompleted', label: 'Tests Completed', icon: FiBook, iconBg: 'bg-purple/10', iconColor: 'text-purple', suffix: '' },
+  { key: 'avgScore', label: 'Avg Score', icon: FiTrendingUp, iconBg: 'bg-green/10', iconColor: 'text-green', suffix: '%' },
+  { key: 'classRank', label: 'Class Rank', icon: FiAward, iconBg: 'bg-amber/10', iconColor: 'text-amber', prefix: '#', fallback: '—' },
+  { key: 'pendingTests', label: 'Pending Tests', icon: FiCalendar, iconBg: 'bg-danger/10', iconColor: 'text-danger', suffix: '' }
+];
 
 const MBBSDashboard = () => {
   const navigate = useNavigate();
   const { user, logout } = useAuth();
-  const [selectedYear, setSelectedYear] = useState(user?.mbbsYear || 1);
+  const userYear = user?.mbbsYear || 1;
   const [subjects, setSubjects] = useState([]);
   const [stats, setStats] = useState({
     testsCompleted: 0,
@@ -19,27 +30,44 @@ const MBBSDashboard = () => {
   });
   const [scheduledTests, setScheduledTests] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [surveyInfo, setSurveyInfo] = useState(null);
+  const [showSurveyReminder, setShowSurveyReminder] = useState(false);
 
   useEffect(() => {
     fetchDashboardData();
-  }, [selectedYear]);
+  }, [userYear]);
 
   const fetchDashboardData = async () => {
     try {
-      // Fetch subjects for selected year
-      const { data: subjectsData } = await axios.get('/notes/subjects/mbbs', {
-        params: { mbbsYear: selectedYear }
-      });
-      setSubjects(subjectsData.subjects);
+      const [subjectsRes, quizzesRes, statsRes, surveyRes] = await Promise.all([
+        axios.get('/subjects', { params: { category: 'mbbs', mbbsYear: userYear } }),
+        axios.get('/quizzes', { params: { category: 'mbbs', mbbsYear: userYear, limit: 20 } }),
+        axios.get('/leaderboard/my-stats', { params: { category: 'mbbs' } }),
+        axios.get('/survey/check').catch(() => ({ data: {} }))
+      ]);
 
-      // Fetch stats (will be implemented with quiz system)
-      // Stats are always for user's own year
+      setSubjects(subjectsRes.data.subjects || []);
+
+      const quizzes = quizzesRes.data.quizzes || [];
+      setScheduledTests(quizzes);
+
+      const liveCount = quizzes.filter((q) => q.quizStatus === 'live').length;
+      const upcomingCount = quizzes.filter((q) => q.quizStatus === 'upcoming').length;
+      const userStats = statsRes.data.stats || {};
+
       setStats({
-        testsCompleted: 8,
-        avgScore: 82,
-        classRank: 23,
-        pendingTests: 2
+        testsCompleted: userStats.quizzesTaken || 0,
+        avgScore: userStats.avgScore || 0,
+        classRank: userStats.rank || '—',
+        pendingTests: upcomingCount + liveCount
       });
+
+      const surveyData = surveyRes.data || {};
+      setSurveyInfo(surveyData);
+      if (surveyData.showReminder) {
+        const dismissed = sessionStorage.getItem(`survey-dismiss-${surveyData.month}-${surveyData.year}`);
+        if (!dismissed) setShowSurveyReminder(true);
+      }
 
       setLoading(false);
     } catch (error) {
@@ -53,216 +81,180 @@ const MBBSDashboard = () => {
     return names[year - 1];
   };
 
+  const formatStat = (card) => {
+    const value = stats[card.key];
+    if (card.key === 'classRank') {
+      return value && value !== '—' ? `${card.prefix || ''}${value}` : card.fallback || value;
+    }
+    return `${value}${card.suffix || ''}`;
+  };
+
+  const subjectGradients = [
+    'from-purple/10 to-primary/10',
+    'from-primary/10 to-purple/10',
+    'from-green/10 to-purple/10',
+    'from-amber/10 to-purple/10',
+    'from-purple/10 to-indigo-100'
+  ];
+
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center">
+      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-slate-50 via-purple/5 to-indigo-50/30">
         <div className="animate-spin rounded-full h-16 w-16 border-t-2 border-b-2 border-purple"></div>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-gray-50 flex">
-      {/* Sidebar */}
-      <MBBSSidebar 
-        selectedYear={selectedYear} 
-        setSelectedYear={setSelectedYear}
-        userYear={user?.mbbsYear}
+    <div className="min-h-screen bg-gradient-to-br from-slate-50 via-purple/5 to-indigo-50/20 flex">
+      <SurveyReminderModal
+        open={showSurveyReminder}
+        onClose={() => {
+          setShowSurveyReminder(false);
+          if (surveyInfo?.month) {
+            sessionStorage.setItem(`survey-dismiss-${surveyInfo.month}-${surveyInfo.year}`, '1');
+          }
+        }}
+        surveyInfo={surveyInfo}
       />
 
-      {/* Main Content */}
-      <div className="flex-1">
-        {/* Top Bar */}
-        <div className="bg-white shadow-sm border-b">
-          <div className="px-8 py-4">
+      <MBBSSidebar userYear={userYear} />
+
+      <div className="flex-1 min-w-0">
+        {/* Hero Header */}
+        <div className="relative overflow-visible z-50">
+         <div className="absolute inset-0 bg-gradient-to-r from-indigo-600 via-purple-700 to-violet-600 opacity-95" />
+          <div className="absolute inset-0 bg-[url('data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNjAiIGhlaWdodD0iNjAiIHZpZXdCb3g9IjAgMCA2MCA2MCIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48ZyBmaWxsPSJub25lIiBmaWxsLXJ1bGU9ImV2ZW5vZGQiPjxnIGZpbGw9IiNmZmZmZmYiIGZpbGwtb3BhY2l0eT0iMC4wNSI+PGNpcmNsZSBjeD0iMzAiIGN5PSIzMCIgcj0iMiIvPjwvZz48L2c+PC9zdmc+')] opacity-50" />
+          <div className="relative px-6 lg:px-8 py-5">
             <div className="flex justify-between items-center">
               <div>
-                <h1 className="text-2xl font-bold text-gray-800">MBBS Dashboard</h1>
-                <div className="flex items-center space-x-2 mt-1">
-                  <span className="inline-block px-3 py-1 bg-purple/10 text-purple text-sm font-semibold rounded-full">
-                    {getYearName(selectedYear)}
-                  </span>
-                  {selectedYear !== user?.mbbsYear && (
-                    <span className="text-xs text-gray-500">
-                      (Viewing different year)
-                    </span>
-                  )}
-                </div>
+                <p className="text-violet-200 text-sm font-medium">MBBS Clinical Hub</p>
+                <h1 className="text-2xl font-bold text-white">MBBS Dashboard</h1>
+                <span className="inline-block mt-2 px-3 py-1 bg-white/15 backdrop-blur text-white text-sm font-semibold rounded-full ring-1 ring-white/20">
+                  {getYearName(userYear)}
+                </span>
               </div>
-              <div className="flex items-center space-x-4">
-                <button className="relative p-2 text-gray-600 hover:text-purple transition-colors">
-                  <FiBell className="w-6 h-6" />
-                  <span className="absolute top-1 right-1 w-2 h-2 bg-red-500 rounded-full"></span>
-                </button>
-                <div className="w-10 h-10 bg-gradient-to-br from-purple to-purple-dark rounded-full flex items-center justify-center text-white font-semibold">
-                  {user?.name?.split(' ').map(n => n[0]).join('').substring(0, 2).toUpperCase()}
-                </div>
+              <div className="flex items-center gap-3">
+                <NotificationBell accent="purple" dark  />
+                <UserProfileDropdown
+                  user={user}
+                  onLogout={() => {
+                    logout();
+                    navigate('/login');
+                  }}
+                  gradientClass="from-white/30 to-white/10"
+                  showProfile
+                  onProfile={() => navigate('/profile')}
+                />
               </div>
             </div>
           </div>
         </div>
 
-        {/* Dashboard Content */}
-        <div className="p-8">
-          {/* Stats Cards - Only show for user's own year */}
-          {selectedYear === user?.mbbsYear && (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
-              <motion.div
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.1 }}
-                className="bg-white rounded-xl shadow-card p-6"
-              >
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-gray-600 text-sm font-medium">Tests Completed</p>
-                    <p className="text-3xl font-bold text-gray-800 mt-2">{stats.testsCompleted}</p>
+        <div className="p-6 lg:p-8 -mt-4 relative z-0">
+          {/* Stats */}
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5 mb-10 mt-10">
+            {statCards.map((card, index) => {
+              const Icon = card.icon;
+              return (
+                <motion.div
+                  key={card.key}
+                  initial={{ opacity: 0, y: 20 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ delay: 0.1 * index }}
+                  className="bg-white/90 backdrop-blur rounded-2xl shadow-soft p-6 border border-white ring-1 ring-gray-100/80"
+                >
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <p className="text-gray-500 text-sm font-medium">{card.label}</p>
+                      <p className="text-3xl font-extrabold text-gray-900 mt-1 tracking-tight">
+                        {formatStat(card)}
+                      </p>
+                    </div>
+                    <div className={`w-12 h-12 ${card.iconBg} rounded-xl flex items-center justify-center`}>
+                      <Icon className={`w-6 h-6 ${card.iconColor}`} />
+                    </div>
                   </div>
-                  <div className="w-12 h-12 bg-purple/10 rounded-lg flex items-center justify-center">
-                    <FiBook className="w-6 h-6 text-purple" />
-                  </div>
-                </div>
-              </motion.div>
-
-              <motion.div
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.2 }}
-                className="bg-white rounded-xl shadow-card p-6"
-              >
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-gray-600 text-sm font-medium">Avg Score</p>
-                    <p className="text-3xl font-bold text-gray-800 mt-2">{stats.avgScore}%</p>
-                  </div>
-                  <div className="w-12 h-12 bg-green/10 rounded-lg flex items-center justify-center">
-                    <FiTrendingUp className="w-6 h-6 text-green" />
-                  </div>
-                </div>
-              </motion.div>
-
-              <motion.div
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.3 }}
-                className="bg-white rounded-xl shadow-card p-6"
-              >
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-gray-600 text-sm font-medium">Class Rank</p>
-                    <p className="text-3xl font-bold text-gray-800 mt-2">#{stats.classRank}</p>
-                  </div>
-                  <div className="w-12 h-12 bg-amber/10 rounded-lg flex items-center justify-center">
-                    <FiAward className="w-6 h-6 text-amber" />
-                  </div>
-                </div>
-              </motion.div>
-
-              <motion.div
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.4 }}
-                className="bg-white rounded-xl shadow-card p-6"
-              >
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-gray-600 text-sm font-medium">Pending Tests</p>
-                    <p className="text-3xl font-bold text-gray-800 mt-2">{stats.pendingTests}</p>
-                  </div>
-                  <div className="w-12 h-12 bg-danger/10 rounded-lg flex items-center justify-center">
-                    <FiCalendar className="w-6 h-6 text-danger" />
-                  </div>
-                </div>
-              </motion.div>
-            </div>
-          )}
-
-          {/* Info Banner for viewing different year */}
-          {selectedYear !== user?.mbbsYear && (
-            <div className="bg-blue-50 border border-blue-200 rounded-xl p-4 mb-8">
-              <p className="text-blue-800 text-sm">
-                📚 You are viewing content for <strong>{getYearName(selectedYear)}</strong>. 
-                Your dashboard statistics reflect your own year ({getYearName(user?.mbbsYear)}).
-              </p>
-            </div>
-          )}
+                </motion.div>
+              );
+            })}
+          </div>
 
           {/* Subject Grid */}
-          <div className="mb-8">
-            <h2 className="text-2xl font-bold text-gray-800 mb-6">
-              {getYearName(selectedYear)} Subjects
-            </h2>
+          <div className="mb-10">
+            <div className="mb-6">
+              <h2 className="text-2xl font-bold text-gray-900">{getYearName(userYear)} Subjects</h2>
+              <p className="text-gray-500 text-sm mt-1">Study materials organized by subject</p>
+            </div>
             {subjects.length === 0 ? (
-              <div className="bg-white rounded-xl shadow-card p-12 text-center">
+              <div className="bg-white rounded-2xl shadow-card p-12 text-center border border-gray-100">
                 <div className="text-6xl mb-4">📚</div>
                 <h3 className="text-xl font-bold text-gray-800 mb-2">No subjects available</h3>
                 <p className="text-gray-600">Content for this year will be added soon</p>
               </div>
             ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
                 {subjects.map((item, index) => (
                   <motion.div
                     key={item.subject}
                     initial={{ opacity: 0, y: 20 }}
                     animate={{ opacity: 1, y: 0 }}
                     transition={{ delay: 0.05 * index }}
-                    onClick={() => navigate(`/mbbs/year/${selectedYear}/subject/${item.subject}`)}
-                    className="bg-white rounded-xl shadow-card p-6 cursor-pointer hover:shadow-lg transition-all group"
+                    onClick={() =>
+                      navigate(`/mbbs/year/${userYear}/subject/${encodeURIComponent(item.subject)}`)
+                    }
+                    className={`group relative overflow-hidden rounded-2xl cursor-pointer transition-all duration-300 hover:-translate-y-1 hover:shadow-soft bg-gradient-to-br ${subjectGradients[index % subjectGradients.length]} border border-white p-6`}
                   >
-                    <div className="flex items-center justify-between mb-4">
-                      <div className="w-12 h-12 bg-purple/10 rounded-lg flex items-center justify-center">
-                        <span className="text-2xl">📖</span>
+                    <div className="absolute top-0 right-0 w-20 h-20 bg-white/30 rounded-full -translate-y-6 translate-x-6 group-hover:scale-110 transition-transform" />
+                    <div className="relative">
+                      <div className="flex items-center justify-between mb-4">
+                        <div className="w-12 h-12 bg-white/70 rounded-xl flex items-center justify-center shadow-sm">
+                          <span className="text-2xl">📖</span>
+                        </div>
+                        <FiChevronRight className="w-5 h-5 text-gray-400 group-hover:text-purple group-hover:translate-x-1 transition-all" />
                       </div>
-                      <FiChevronRight className="w-5 h-5 text-gray-400 group-hover:text-purple transition-colors" />
+                      <h3 className="text-lg font-bold text-gray-900 mb-1">{item.subject}</h3>
+                      <p className="text-sm text-gray-600 mb-4">{item.count} materials available</p>
+                      <div className="h-1.5 bg-white/60 rounded-full overflow-hidden">
+                        <div
+                         className="h-full bg-gradient-to-r from-indigo-500 to-violet-600 rounded-full transition-all"
+                          style={{ width: `${Math.min(100, 15 + (item.count || 0) * 8)}%` }}
+                        />
+                      </div>
                     </div>
-                    <h3 className="text-lg font-bold text-gray-800 mb-2">{item.subject}</h3>
-                    <p className="text-sm text-gray-600 mb-3">{item.count} notes available</p>
-                    {/* Progress bar - placeholder */}
-                    <div className="w-full bg-gray-200 rounded-full h-2">
-                      <div 
-                        className="bg-gradient-to-r from-purple to-purple-dark h-2 rounded-full"
-                        style={{ width: `${Math.floor(Math.random() * 60) + 20}%` }}
-                      ></div>
-                    </div>
-                    <p className="text-xs text-gray-500 mt-2">Progress</p>
                   </motion.div>
                 ))}
               </div>
             )}
           </div>
 
-          {/* Scheduled Tests - Only for user's own year */}
-          {selectedYear === user?.mbbsYear && (
-            <div>
-              <h2 className="text-2xl font-bold text-gray-800 mb-6">Scheduled Tests</h2>
-              {scheduledTests.length === 0 ? (
-                <div className="bg-white rounded-xl shadow-card p-8 text-center">
-                  <FiCalendar className="w-12 h-12 text-gray-400 mx-auto mb-4" />
-                  <p className="text-gray-600">No scheduled tests at the moment</p>
-                  <p className="text-sm text-gray-500 mt-2">Check back later for new tests</p>
-                </div>
-              ) : (
-                <div className="space-y-4">
-                  {scheduledTests.map((test) => (
-                    <div key={test.id} className="bg-white rounded-xl shadow-card p-6 flex items-center justify-between">
-                      <div>
-                        <h3 className="text-lg font-bold text-gray-800">{test.title}</h3>
-                        <p className="text-sm text-gray-600 mt-1">
-                          {test.subject} • {test.duration} minutes
-                        </p>
-                        <p className="text-sm text-gray-500 mt-1">
-                          Scheduled: {new Date(test.date).toLocaleDateString()}
-                        </p>
-                      </div>
-                      <button className="px-6 py-2 bg-purple text-white rounded-lg font-semibold hover:bg-purple-dark transition-colors">
-                        Take Test
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              )}
+          {/* Scheduled Tests */}
+          <div>
+            <div className="flex items-center gap-3 mb-6">
+             <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center">
+                <FiCalendar className="w-5 h-5 text-white" />
+              </div>
+              <div>
+                <h2 className="text-2xl font-bold text-gray-900">Scheduled Tests</h2>
+                <p className="text-gray-500 text-sm">Upcoming and live assessments</p>
+              </div>
             </div>
-          )}
+            {scheduledTests.length === 0 ? (
+              <div className="bg-white rounded-2xl shadow-card p-12 text-center border border-gray-100">
+                <div className="w-16 h-16 bg-gray-50 rounded-2xl flex items-center justify-center mx-auto mb-4">
+                  <FiCalendar className="w-8 h-8 text-gray-300" />
+                </div>
+                <p className="text-gray-700 font-medium">No scheduled tests at the moment</p>
+                <p className="text-sm text-gray-500 mt-2">Check back later for new tests</p>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {scheduledTests.map((test) => (
+                  <QuizScheduleCard key={test._id} quiz={test} accent="purple" />
+                ))}
+              </div>
+            )}
+          </div>
         </div>
       </div>
     </div>

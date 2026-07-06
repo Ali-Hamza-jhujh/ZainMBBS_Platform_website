@@ -22,11 +22,11 @@ FROM node:18-alpine AS backend
 
 WORKDIR /app
 
-# Install production dependencies
-COPY package*.json ./
-RUN npm ci --only=production
-
 # Copy backend source
+COPY package*.json ./
+COPY prisma/ ./prisma/
+RUN npm ci --only=production && npx prisma generate
+
 COPY server/ ./server/
 
 # Copy built frontend from previous stage

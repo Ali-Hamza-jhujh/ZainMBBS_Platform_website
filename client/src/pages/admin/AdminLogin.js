@@ -142,7 +142,7 @@ const AdminLogin = () => {
 
         {/* Footer */}
         <p className="text-center text-gray-500 text-sm mt-6">
-          © 2024 MedPrep Pakistan. All rights reserved.
+          © 2024 Zain jhujh MedPrep Pakistan. All rights reserved.
         </p>
       </motion.div>
     </div>

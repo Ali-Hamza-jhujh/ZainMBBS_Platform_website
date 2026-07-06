@@ -1,5 +1,7 @@
 const QuizResult = require('../models/QuizResult');
 const User = require('../models/User');
+const Quiz = require('../models/Quiz');
+const { getQuizLiveStatus, canAccessQuiz } = require('../utils/contentAccess');
 
 // @desc    Get general leaderboard
 // @route   GET /api/leaderboard
@@ -101,13 +103,66 @@ exports.getQuizLeaderboard = async (req, res) => {
   try {
     const { quizId } = req.params;
 
+    const quiz = await Quiz.findById(quizId);
+    if (!quiz) {
+      return res.status(404).json({
+        success: false,
+        message: 'Quiz not found'
+      });
+    }
+
+    if (req.user.role !== 'admin' && !canAccessQuiz(req.user, quiz)) {
+      return res.status(403).json({
+        success: false,
+        message: 'You do not have access to this quiz leaderboard'
+      });
+    }
+
+    const { status, start, end } = getQuizLiveStatus(quiz);
+
+    let eligibleQuery = {};
+    if (quiz.category === 'mdcat') {
+      eligibleQuery = { role: 'mdcat' };
+    } else {
+      eligibleQuery = { role: 'mbbs', mbbsYear: quiz.mbbsYear };
+    }
+
+    const eligibleCount = await User.countDocuments(eligibleQuery);
+
     const results = await QuizResult.find({ quizId })
       .populate('userId', 'name email role mbbsYear')
-      .populate('quizId', 'title subject category mbbsYear')
       .sort({ score: -1, submittedAt: 1 });
 
-    // Add rank
-    const leaderboard = results.map((result, index) => ({
+    const filteredResults = results.filter((result) => {
+      if (!result.userId) return false;
+      if (quiz.category === 'mdcat') return result.userId.role === 'mdcat';
+      return result.userId.role === 'mbbs' && result.userId.mbbsYear === quiz.mbbsYear;
+    });
+
+    const submissionCount = filteredResults.length;
+    const submissionRate = eligibleCount > 0 ? submissionCount / eligibleCount : 0;
+    const canViewLeaderboard = status === 'closed';
+
+    if (req.user.role !== 'admin' && !canViewLeaderboard) {
+      const message =
+        status === 'upcoming'
+          ? 'This quiz has not started yet. The leaderboard will be available after the quiz window closes.'
+          : 'The leaderboard will be available when the quiz window closes.';
+
+      return res.status(403).json({
+        success: false,
+        message,
+        quizStatus: status,
+        submissionCount,
+        eligibleCount,
+        submissionRate: Math.round(submissionRate * 100),
+        canViewLeaderboard: false,
+        windowStart: start,
+        windowEnd: end
+      });
+    }
+
+    const leaderboard = filteredResults.map((result, index) => ({
       rank: index + 1,
       user: result.userId,
       score: result.score,
@@ -120,7 +175,20 @@ exports.getQuizLeaderboard = async (req, res) => {
     res.status(200).json({
       success: true,
       count: leaderboard.length,
-      quiz: results[0]?.quizId || null,
+      quiz: {
+        _id: quiz._id,
+        title: quiz.title,
+        subject: quiz.subject,
+        category: quiz.category,
+        mbbsYear: quiz.mbbsYear,
+        quizStatus: status,
+        windowStart: start,
+        windowEnd: end
+      },
+      submissionCount,
+      eligibleCount,
+      submissionRate: Math.round(submissionRate * 100),
+      canViewLeaderboard: true,
       leaderboard
     });
   } catch (error) {
@@ -146,13 +214,15 @@ exports.getMyStats = async (req, res) => {
     const results = await QuizResult.find(resultQuery)
       .populate('quizId', 'title subject category mbbsYear');
 
+    const resultsList = Array.isArray(results) ? results : results ? [results] : [];
+
     // Filter by category and subject if provided
-    let filteredResults = results;
+    let filteredResults = resultsList;
     if (category) {
-      filteredResults = filteredResults.filter(r => r.quizId.category === category);
+      filteredResults = filteredResults.filter((r) => r.quizId?.category === category);
     }
     if (subject) {
-      filteredResults = filteredResults.filter(r => r.quizId.subject === subject);
+      filteredResults = filteredResults.filter((r) => r.quizId?.subject === subject);
     }
 
     if (filteredResults.length === 0) {
@@ -181,16 +251,19 @@ exports.getMyStats = async (req, res) => {
     }
 
     const allUsers = await User.find(userQuery).select('_id');
-    const allUserIds = allUsers.map(u => u._id);
+    const usersList = Array.isArray(allUsers) ? allUsers : allUsers ? [allUsers] : [];
+    const allUserIds = usersList.map((u) => u._id);
 
     // Get all results for these users
     const allResults = await QuizResult.find({ userId: { $in: allUserIds } })
       .populate('quizId', 'subject category');
 
+    const allResultsList = Array.isArray(allResults) ? allResults : allResults ? [allResults] : [];
+
     // Filter by subject if provided
-    let allFilteredResults = allResults;
+    let allFilteredResults = allResultsList;
     if (subject) {
-      allFilteredResults = allResults.filter(r => r.quizId.subject === subject);
+      allFilteredResults = allResultsList.filter((r) => r.quizId?.subject === subject);
     }
 
     // Calculate average scores for all users

@@ -52,14 +52,9 @@ const Register = () => {
 
     const result = await register(userData);
 
-    if (result.success) {
-      // Redirect based on role
-      if (result.user.role === 'mdcat') {
-        navigate('/mdcat/dashboard');
-      } else if (result.user.role === 'mbbs') {
-        navigate('/mbbs/dashboard');
-      }
-    }
+   if (result.success) {
+  navigate('/login');
+}
 
     setIsLoading(false);
   };
@@ -271,7 +266,7 @@ const Register = () => {
 
         {/* Footer */}
         <p className="text-center text-gray-500 text-sm mt-6">
-          © 2024 MedPrep Pakistan. All rights reserved.
+          © 2024 Zain jhujh MedPrep Pakistan. All rights reserved.
         </p>
       </motion.div>
     </div>

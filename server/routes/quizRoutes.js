@@ -6,6 +6,7 @@ const {
   submitQuiz,
   getQuizResult,
   createQuiz,
+  updateQuiz,
   deleteQuiz,
   getQuizLeaderboard
 } = require('../controllers/quizController');
@@ -20,6 +21,7 @@ router.get('/:id/leaderboard', protect, getQuizLeaderboard);
 
 // Admin routes
 router.post('/', protect, authorize('admin'), createQuiz);
+router.put('/:id', protect, authorize('admin'), updateQuiz);
 router.delete('/:id', protect, authorize('admin'), deleteQuiz);
 
 module.exports = router;

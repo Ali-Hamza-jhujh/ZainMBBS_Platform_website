@@ -7,26 +7,32 @@ import ProtectedRoute from './components/ProtectedRoute';
 // Auth Pages
 import Login from './pages/Login';
 import Register from './pages/Register';
+import ForgotPassword from './pages/ForgotPassword';
+import ResetPassword from './pages/ResetPassword';
+import Profile from './pages/Profile';
 
 // MDCAT Pages
-import MDCATDashboard from './pages/mdcat/MDCATDashboard';
+import MDCATDashboard from './pages/mdcat/MDCATDashboard'
 import MDCATSubject from './pages/mdcat/MDCATSubject';
 
 // MBBS Pages
-import MBBSDashboard from './pages/mbbs/MBBSDashboard';
 import MBBSSubject from './pages/mbbs/MBBSSubject';
-
+import MBBSDashboard from './pages/mbbs/MBBSDashboard';
 // Quiz Pages
 import TakeQuiz from './pages/quiz/TakeQuiz';
 import QuizResult from './pages/quiz/QuizResult';
+import QuizSubmitted from './pages/quiz/QuizSubmitted';
 
 // Shared Pages
 import Leaderboard from './pages/Leaderboard';
 import Survey from './pages/Survey';
+import SurveyDashboard from './pages/SurveyDashboard';
 
 // Admin Pages
 import AdminLogin from './pages/admin/AdminLogin';
 import AdminDashboard from './pages/admin/AdminDashboard';
+import AdminResults from './pages/admin/AdminResults';
+import AdminSurveys from './pages/admin/AdminSurveys';
 
 function App() {
   return (
@@ -38,6 +44,8 @@ function App() {
             <Route path="/" element={<Navigate to="/login" replace />} />
             <Route path="/login" element={<Login />} />
             <Route path="/register" element={<Register />} />
+            <Route path="/forgot-password" element={<ForgotPassword />} />
+            <Route path="/reset-password/:token" element={<ResetPassword />} />
             <Route path="/admin/login" element={<AdminLogin />} />
 
             {/* MDCAT Student Routes */}
@@ -86,6 +94,14 @@ function App() {
               }
             />
             <Route
+              path="/quiz/:quizId/submitted"
+              element={
+                <ProtectedRoute allowedRoles={['mdcat', 'mbbs']}>
+                  <QuizSubmitted />
+                </ProtectedRoute>
+              }
+            />
+            <Route
               path="/quiz/:quizId/result"
               element={
                 <ProtectedRoute allowedRoles={['mdcat', 'mbbs']}>
@@ -114,6 +130,22 @@ function App() {
 
             {/* Survey Route */}
             <Route
+              path="/survey/dashboard"
+              element={
+                <ProtectedRoute allowedRoles={['mdcat', 'mbbs']}>
+                  <SurveyDashboard />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/profile"
+              element={
+                <ProtectedRoute allowedRoles={['mdcat', 'mbbs']}>
+                  <Profile />
+                </ProtectedRoute>
+              }
+            />
+            <Route
               path="/survey"
               element={
                 <ProtectedRoute allowedRoles={['mdcat', 'mbbs']}>
@@ -128,6 +160,22 @@ function App() {
               element={
                 <ProtectedRoute allowedRoles={['admin']}>
                   <AdminDashboard />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/admin/results"
+              element={
+                <ProtectedRoute allowedRoles={['admin']}>
+                  <AdminResults />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/admin/surveys"
+              element={
+                <ProtectedRoute allowedRoles={['admin']}>
+                  <AdminSurveys />
                 </ProtectedRoute>
               }
             />
